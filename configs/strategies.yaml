@@ -1,0 +1,17 @@
+strategies:
+  momentum:
+    enabled: true
+    weight: 1.0
+  breakout:
+    enabled: true
+    weight: 1.0
+  trend_pullback:
+    enabled: false
+    weight: 0.7
+  mean_reversion:
+    enabled: false
+    weight: 0.6
+  defensive_exit:
+    enabled: true
+    weight: 1.0
+confidence_threshold: 0.60

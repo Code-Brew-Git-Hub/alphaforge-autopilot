@@ -1,0 +1,7 @@
+stage: stage_1_dev
+turnover_target_rub: 10000000
+storage_root: /data
+local_storage_root: ./storage
+remote_manual_control_allowed_stage_2: false
+expert_score_max: 30
+portfolio_score_max: 70

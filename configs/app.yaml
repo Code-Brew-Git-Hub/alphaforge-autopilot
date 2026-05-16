@@ -1,0 +1,7 @@
+app_name: AlphaForge Autopilot
+mode: mock
+cycle_interval_seconds: 10
+max_cycles: null
+storage_root: /data
+local_storage_root: ./storage
+log_level: INFO
