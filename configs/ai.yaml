@@ -1,0 +1,6 @@
+enabled: false
+provider: polza
+timeout_seconds: 8
+fallback_enabled: true
+budget_limit_rub: 6000
+allowed_commercial_license_required: true

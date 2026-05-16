@@ -1,0 +1,61 @@
+assets:
+  - symbol: LKOH
+    name: Lukoil
+    sector: oil_gas
+  - symbol: SBER
+    name: Sberbank
+    sector: banks
+  - symbol: ROSN
+    name: Rosneft
+    sector: oil_gas
+  - symbol: GAZP
+    name: Gazprom
+    sector: oil_gas
+  - symbol: VTBR
+    name: VTB
+    sector: banks
+  - symbol: YDEX
+    name: Yandex
+    sector: technology
+  - symbol: PLZL
+    name: Polyus
+    sector: metals_mining
+  - symbol: T
+    name: T-Bank
+    sector: finance_technology
+  - symbol: NVTK
+    name: Novatek
+    sector: oil_gas
+  - symbol: X5
+    name: X5 Group
+    sector: retail
+  - symbol: GMKN
+    name: Norilsk Nickel
+    sector: metals_mining
+  - symbol: MGNT
+    name: Magnit
+    sector: retail
+  - symbol: ALRS
+    name: Alrosa
+    sector: metals_mining
+  - symbol: AFLT
+    name: Aeroflot
+    sector: transport
+  - symbol: CHMF
+    name: Severstal
+    sector: steel
+  - symbol: NLMK
+    name: NLMK
+    sector: steel
+  - symbol: MOEX
+    name: Moscow Exchange
+    sector: financial_infrastructure
+  - symbol: SNGSP
+    name: Surgutneftegas Pref
+    sector: oil_gas
+  - symbol: MTSS
+    name: MTS
+    sector: telecom
+  - symbol: PIKK
+    name: PIK
+    sector: real_estate
