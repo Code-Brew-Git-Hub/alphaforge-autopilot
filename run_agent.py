@@ -49,7 +49,7 @@ def main() -> None:
         turnover_target_rub=configs.get("competition", {}).get("turnover_target_rub", 10_000_000),
     )
     logging.getLogger(__name__).info("Starting AlphaForge mode=%s data_dir=%s", args.mode, data_dir)
-    AgentLoop(broker=broker, storage=storage, config=config).run_forever()
+    AgentLoop(broker=broker, storage=storage, config=config, configs=configs).run_forever()
 
 
 if __name__ == "__main__":
