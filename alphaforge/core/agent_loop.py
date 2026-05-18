@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import List, Optional
 from uuid import uuid4
 
 from alphaforge.brokers.base import BrokerAdapter
@@ -13,8 +13,7 @@ from alphaforge.core.schemas import (
     CompetitionStage,
     CouncilDecision,
     DecisionTrace,
-    FeatureSet,
-    MarketRegimeName,
+    MarketSnapshot,
     Opportunity,
     OrderRequest,
     OrderResult,
@@ -24,15 +23,14 @@ from alphaforge.core.schemas import (
     RiskReport,
     RuleCheckResult,
     ScoringState,
-    StrategySignal,
     TradeAction,
     TradeDecision,
-    TradeThesis,
     TurnoverState,
 )
 from alphaforge.memory.decision_trace import DecisionTraceWriter
 from alphaforge.memory.storage import Storage
 from alphaforge.memory.trade_black_box import TradeBlackBox
+from alphaforge.role2_pipeline import Role2Pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -51,21 +49,25 @@ class AgentLoopConfig:
 
 
 class AgentLoop:
-    """Minimal vertical slice of the autonomous trading loop.
+    """Autonomous loop with Role 2 (market / opportunities / strategies) integrated."""
 
-    Role-specific modules will replace the internal simple scoring/risk functions,
-    but this scaffold already proves the full path:
-    market -> opportunity -> strategy -> portfolio -> risk -> order -> trace -> storage.
-    """
-
-    def __init__(self, broker: BrokerAdapter, storage: Storage, config: AgentLoopConfig) -> None:
+    def __init__(
+        self,
+        broker: BrokerAdapter,
+        storage: Storage,
+        config: AgentLoopConfig,
+        configs: dict | None = None,
+    ) -> None:
         self.broker = broker
         self.storage = storage
         self.config = config
+        self.configs = configs or {}
         self.trace_writer = DecisionTraceWriter(storage)
         self.black_box = TradeBlackBox(storage)
         self.turnover_state = TurnoverState(target_rub=config.turnover_target_rub)
         self.cycle_index = 0
+        bus_dir = self.configs.get("app", {}).get("bus_dir", "bus")
+        self.role2 = Role2Pipeline(self.configs, bus_dir=bus_dir)
 
     def run_forever(self) -> None:
         while True:
@@ -86,11 +88,18 @@ class AgentLoop:
         )
         logger.info("Starting agent cycle %s", cycle_id)
         market_snapshot = self.broker.get_market_data(cycle_id)
-        features = self._build_features(market_snapshot.candles)
-        opportunities = self._rank_opportunities(features)
-        council_decisions = self._vote(opportunities)
         portfolio = self.broker.get_portfolio()
-        trade_decision, risk_report = self._plan_and_check(portfolio, opportunities, council_decisions, cycle_id)
+        role2_result = self.role2.process(market_snapshot, portfolio, cycle_id=cycle_id, export_bus=True)
+        opportunities = role2_result.opportunities
+        council_decisions = role2_result.council_decisions
+        trade_decision, risk_report = self._plan_and_check(
+            portfolio,
+            market_snapshot,
+            opportunities,
+            council_decisions,
+            cycle_id,
+            role2_result.rejections,
+        )
         order_result: Optional[OrderResult] = None
         if risk_report.approved and trade_decision.action == TradeAction.BUY and trade_decision.symbol:
             order = OrderRequest(
@@ -110,6 +119,7 @@ class AgentLoop:
                 "remote_manual_control": "PASS",
                 "storage_root": "PASS",
                 "turnover_tracking": "PASS",
+                "role2_rejections": "PASS" if not role2_result.rejections else "WARN",
             },
         )
         trace = DecisionTrace(
@@ -127,141 +137,62 @@ class AgentLoop:
             agent_status=status,
         )
         self.trace_writer.save(trace)
+        self.black_box.record(
+            "role2_cycle",
+            {
+                "cycle_id": cycle_id,
+                "global_regime": role2_result.global_regime.model_dump(mode="json"),
+                "market_map": role2_result.market_map_summary,
+                "rejections": role2_result.rejections,
+                "top_opportunity": opportunities[0].model_dump(mode="json") if opportunities else None,
+            },
+        )
         self.black_box.record("cycle_completed", trace.model_dump(mode="json"))
         logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
 
-    def _build_features(self, candles_by_symbol: Dict[str, list]) -> List[FeatureSet]:
-        features: List[FeatureSet] = []
-        for symbol, candles in candles_by_symbol.items():
-            if len(candles) < 6:
-                continue
-            closes = [c.close for c in candles]
-            volumes = [c.volume for c in candles]
-            last = closes[-1]
-            prev = closes[-2]
-            prev5 = closes[-6]
-            ret1 = (last - prev) / prev if prev else 0.0
-            ret5 = (last - prev5) / prev5 if prev5 else 0.0
-            avg = sum(closes[-6:]) / 6
-            volatility = sum(abs(c - avg) / avg for c in closes[-6:]) / 6 if avg else 0.0
-            momentum = max(0.0, min(1.0, 0.5 + ret5 * 8))
-            trend = max(0.0, min(1.0, 0.5 + (last - avg) / avg * 10)) if avg else 0.5
-            volume_ratio = volumes[-1] / (sum(volumes[-6:-1]) / 5) if sum(volumes[-6:-1]) else 1.0
-            regime = MarketRegimeName.TREND_UP if ret5 > 0.01 else MarketRegimeName.RANGE
-            if volatility > 0.035:
-                regime = MarketRegimeName.HIGH_VOLATILITY
-            features.append(
-                FeatureSet(
-                    symbol=symbol,
-                    last_price=last,
-                    return_1=round(ret1, 5),
-                    return_5=round(ret5, 5),
-                    volatility=round(volatility, 5),
-                    momentum_score=round(momentum, 4),
-                    trend_score=round(trend, 4),
-                    volume_ratio=round(volume_ratio, 4),
-                    liquidity_score=0.85,
-                    spread_bps=20.0,
-                    regime=regime,
-                )
-            )
-        return features
-
-    def _rank_opportunities(self, features: List[FeatureSet]) -> List[Opportunity]:
-        opportunities: List[Opportunity] = []
-        for fs in features:
-            alpha = 35 + fs.momentum_score * 30 + fs.trend_score * 20 + min(fs.volume_ratio, 2.0) * 5
-            capital_preservation = 100 - min(fs.volatility * 1000, 60) - min(fs.spread_bps / 2, 30)
-            risk_reward = max(0.5, 1.0 + fs.return_5 * 40)
-            blocked = fs.regime in {MarketRegimeName.HIGH_VOLATILITY, MarketRegimeName.NO_TRADE}
-            action = TradeAction.BUY if alpha >= 68 and not blocked else TradeAction.HOLD
-            reasons = [
-                f"momentum={fs.momentum_score:.2f}",
-                f"trend={fs.trend_score:.2f}",
-                f"regime={fs.regime}",
-            ]
-            risk_flags = []
-            if blocked:
-                risk_flags.append("blocked_by_regime")
-            thesis = TradeThesis(
-                symbol=fs.symbol,
-                hypothesis="Momentum and trend conditions are above baseline for mock pipeline.",
-                invalidation_conditions=["momentum_score < 0.50", "regime turns HIGH_VOLATILITY"],
-                expected_scenario="Continuation over the next cycles if trend persists.",
-            )
-            opportunities.append(
-                Opportunity(
-                    symbol=fs.symbol,
-                    action_candidate=action,
-                    alpha_score=round(max(0, min(100, alpha)), 2),
-                    capital_preservation_score=round(max(0, min(100, capital_preservation)), 2),
-                    expected_return=fs.return_5,
-                    risk_reward=round(risk_reward, 2),
-                    thesis=thesis,
-                    reasons=reasons,
-                    risk_flags=risk_flags,
-                    blocked=blocked,
-                )
-            )
-        return sorted(opportunities, key=lambda item: item.alpha_score, reverse=True)
-
-    def _vote(self, opportunities: List[Opportunity]) -> List[CouncilDecision]:
-        decisions: List[CouncilDecision] = []
-        for opportunity in opportunities[:5]:
-            action = opportunity.action_candidate
-            confidence = min(0.95, opportunity.alpha_score / 100)
-            signals = [
-                StrategySignal(
-                    strategy_name="momentum",
-                    symbol=opportunity.symbol,
-                    action=action,
-                    confidence=confidence,
-                    reason="Mock momentum strategy follows Alpha Score baseline.",
-                    stop_loss=None,
-                    take_profit=None,
-                )
-            ]
-            decisions.append(
-                CouncilDecision(
-                    symbol=opportunity.symbol,
-                    final_action=action,
-                    confidence=confidence,
-                    conflict_level="LOW",
-                    signals=signals,
-                    reason="Initial scaffold council decision.",
-                )
-            )
-        return decisions
-
     def _plan_and_check(
         self,
         portfolio: PortfolioState,
+        snapshot: MarketSnapshot,
         opportunities: List[Opportunity],
         council: List[CouncilDecision],
         cycle_id: str,
+        rejections: List[str],
     ) -> tuple[TradeDecision, RiskReport]:
+        council_pick = next(
+            (c for c in council if c.final_action == TradeAction.BUY and c.confidence >= 0.55 and c.conflict_level != "HIGH"),
+            None,
+        )
         best = next((o for o in opportunities if o.action_candidate == TradeAction.BUY and not o.blocked), None)
-        if best is None:
-            risk = RiskReport(approved=False, checks={"opportunity": "NO_TRADE"}, reasons=["No approved opportunity"])
-            return TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="No approved opportunity", risk_report=risk), risk
-        price = next((o for o in opportunities if o.symbol == best.symbol), best).thesis and None
-        # Use market price from opportunity only indirectly; real module will use FeatureSet/Portfolio plan.
-        market_price = 100.0
+        if council_pick is None and best is None:
+            reason = "No approved opportunity"
+            if rejections:
+                reason += f"; role2: {'; '.join(rejections[:3])}"
+            risk = RiskReport(approved=False, checks={"opportunity": "NO_TRADE"}, reasons=[reason])
+            return TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason=reason, risk_report=risk), risk
+
+        symbol = council_pick.symbol if council_pick else best.symbol
+        best = next((o for o in opportunities if o.symbol == symbol), best)
+        market_price = snapshot.latest_prices.get(symbol, 100.0)
         for position in portfolio.positions:
-            if position.symbol == best.symbol and position.market_price > 0:
+            if position.symbol == symbol and position.market_price > 0:
                 market_price = position.market_price
-        # Try to infer from latest snapshot stored in reasons unavailable; fallback is safe.
+
         position_value = portfolio.total_value * self.config.base_position_fraction
         quantity = max(1, int(position_value / max(market_price, 1)))
         estimated_cost = quantity * market_price
+        risk_reward = best.risk_reward if best is not None else self.config.min_reward_risk
+        blocked = best.blocked if best is not None else False
         checks = {
             "cash": "PASS" if estimated_cost <= portfolio.cash else "FAIL",
-            "risk_reward": "PASS" if best.risk_reward >= self.config.min_reward_risk else "FAIL",
-            "blocked": "PASS" if not best.blocked else "FAIL",
+            "risk_reward": "PASS" if risk_reward >= self.config.min_reward_risk else "FAIL",
+            "blocked": "PASS" if not blocked else "FAIL",
+            "council": "PASS" if council_pick else "WARN",
+            "conflict": "PASS" if not council_pick or council_pick.conflict_level != "HIGH" else "FAIL",
         }
         approved = all(value == "PASS" for value in checks.values())
-        reasons = [] if approved else [f"{key}={value}" for key, value in checks.items() if value != "PASS"]
+        reasons = [] if approved else [f"{key}={value}" for key, value in checks.items() if value not in {"PASS", "WARN"}]
         risk = RiskReport(
             approved=approved,
             risk_score=25 if approved else 75,
@@ -269,14 +200,20 @@ class AgentLoop:
             reasons=reasons,
             risk_mode=RiskMode.NORMAL,
         )
-        action = TradeAction.BUY if approved else TradeAction.REJECT
+        invalidation = ""
+        if best and best.thesis:
+            invalidation = "; ".join(best.thesis.invalidation_conditions[:2])
         decision = TradeDecision(
             cycle_id=cycle_id,
-            symbol=best.symbol,
-            action=action,
+            symbol=symbol,
+            action=TradeAction.BUY if approved else TradeAction.REJECT,
             quantity=quantity if approved else 0,
             price=market_price,
-            reason=f"Best opportunity: {best.symbol}, alpha_score={best.alpha_score}",
+            reason=(
+                f"Role2 {symbol}: alpha={best.alpha_score if best else 0}, "
+                f"council_conf={council_pick.confidence if council_pick else 'n/a'}, "
+                f"invalidate=[{invalidation}]"
+            ),
             risk_report=risk,
         )
         return decision, risk

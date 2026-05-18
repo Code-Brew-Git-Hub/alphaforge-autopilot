@@ -1,16 +1,21 @@
-# Opportunities
+# Opportunities (Role 2)
 
-Зона роли 2. Здесь агент ищет и ранжирует торговые возможности: Opportunity Radar, Ranking, Alpha Score, Capital Preservation Score, фильтры плохих входов и Trade Thesis.
+Поиск и ранжирование возможностей: Alpha Score, preservation, guards, thesis.
 
-## Главные правила
+## Модули
 
-- Каждая opportunity должна иметь score, reasons, risk flags и понятную гипотезу.
-- Мусорные входы лучше отклонить, чем протащить в portfolio/risk.
-- Выходные данные должны стыковаться со Strategy Council и Portfolio Brain.
+| Файл | Назначение |
+|------|------------|
+| `radar.py` | Opportunity Radar (orchestrator) |
+| `ranking.py` | Top-N ranking |
+| `alpha_score.py` | Alpha Score 0..100 |
+| `capital_preservation.py` | Capital Preservation Score |
+| `guards.py` | FOMO, late entry, false breakout, liquidity trap |
+| `scenario_simulator.py` | Expected return / R:R |
+| `trade_thesis.py` | Trade Thesis builder |
 
-## Как работать с этой папкой
+## Правила
 
-- Не менять `core/schemas.py` без согласования.
-- Не ломать `python run_agent.py --mode mock --cycles 1 --interval 0`.
-- Все важные решения/состояния должны попадать в Decision Trace, logs, API или dashboard.
-- Делать простую рабочую реализацию лучше, чем красивую, но оторванную от pipeline.
+- Каждая opportunity: score, reasons, risk_flags, thesis.
+- Мусорные входы → `blocked=True` или `REJECT`.
+- Совместимость только через `core/schemas.py`.

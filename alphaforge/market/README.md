@@ -1,16 +1,29 @@
-# Market
+# Market (Role 2)
 
-Зона роли 2. Здесь живёт рыночная логика: universe scanner, asset playbooks, market data, feature engine, режимы рынка, секторы, торговая сессия и volatility/news risk.
+Рыночный слой: universe, features, regimes, sector/session/shock.
 
-## Главные правила
+## Модули
 
-- Не принимать торговые решения напрямую.
-- На выходе должны быть рыночные признаки и режимы для opportunities/strategies.
-- Если данных мало — честно возвращать слабый/NO_DATA статус, а не выдумывать сигнал.
+| Файл | Назначение |
+|------|------------|
+| `universe_scanner.py` | Fixed 20-asset universe |
+| `asset_playbooks.py` | Sector playbooks |
+| `feature_engine.py` | OHLCV → FeatureSet |
+| `regime_detector.py` | Per-symbol + global regime |
+| `regime_playbooks.py` | Regime → allowed action |
+| `market_map.py` | Cross-section summary |
+| `sector_rotation.py` | Sector momentum ranks |
+| `session_state.py` | MOEX session state machine |
+| `volatility_shock.py` | Volatility shock detector |
 
-## Как работать с этой папкой
+## Правила
 
-- Не менять `core/schemas.py` без согласования.
-- Не ломать `python run_agent.py --mode mock --cycles 1 --interval 0`.
-- Все важные решения/состояния должны попадать в Decision Trace, logs, API или dashboard.
-- Делать простую рабочую реализацию лучше, чем красивую, но оторванную от pipeline.
+- Не принимать торговые решения напрямую — только признаки и режимы.
+- При нехватке данных — `NO_TRADE` / `NO_DATA`, без выдуманных сигналов.
+- Не менять `core/schemas.py` без согласования команды.
+
+## Проверка
+
+```bash
+python scripts/run_role2_cycle.py
+```

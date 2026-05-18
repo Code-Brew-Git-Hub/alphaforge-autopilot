@@ -1,16 +1,24 @@
-# Strategies
+# Strategies (Role 2)
 
-Зона роли 2. Здесь находятся торговые стратегии и слой голосования: Momentum, Breakout, Pullback, Mean Reversion, Defensive Exit, Strategy Council, Arena, Health Score и Quarantine.
+Стратегии и Strategy Council для Portfolio Brain.
 
-## Главные правила
+## Модули
 
-- Не делать одну “магическую” стратегию.
-- Каждая стратегия возвращает объяснимый StrategySignal.
-- CouncilDecision должен показывать confidence, conflict level и главную причину решения.
+| Файл | Назначение |
+|------|------------|
+| `base.py` | BaseStrategy |
+| `momentum.py` | Momentum |
+| `breakout.py` | Breakout |
+| `trend_pullback.py` | Trend Pullback |
+| `mean_reversion.py` | Mean Reversion |
+| `defensive_exit.py` | Defensive Exit (portfolio-aware) |
+| `council.py` | Strategy Council |
+| `arena.py` / `strategy_arena.py` | Strategy Arena |
+| `quarantine.py` / `strategy_quarantine.py` | Strategy Quarantine |
+| `health.py` | Strategy Health Score |
+| `confidence.py` | Confidence calibration |
 
-## Как работать с этой папкой
+## Правила
 
-- Не менять `core/schemas.py` без согласования.
-- Не ломать `python run_agent.py --mode mock --cycles 1 --interval 0`.
-- Все важные решения/состояния должны попадать в Decision Trace, logs, API или dashboard.
-- Делать простую рабочую реализацию лучше, чем красивую, но оторванную от pipeline.
+- Объяснимые `StrategySignal` и `CouncilDecision` (confidence, conflict, reason).
+- Council не одобряет BUY при `conflict_level=HIGH` или blocked opportunity.
