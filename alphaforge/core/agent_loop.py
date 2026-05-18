@@ -30,9 +30,16 @@ from alphaforge.core.schemas import (
     TradeThesis,
     TurnoverState,
 )
+from alphaforge.competition.rule_guard import CompetitionRuleGuard
+from alphaforge.competition.scoring_tracker import ScoringTracker
+from alphaforge.competition.stage_manager import CompetitionStageManager
+from alphaforge.competition.turnover_governor import TurnoverGovernor
+from alphaforge.core.schemas import RiskConstitution
 from alphaforge.memory.decision_trace import DecisionTraceWriter
 from alphaforge.memory.storage import Storage
 from alphaforge.memory.trade_black_box import TradeBlackBox
+from alphaforge.portfolio.brain import PortfolioBrain
+from alphaforge.risk.firewall import RiskFirewall
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +71,18 @@ class AgentLoop:
         self.config = config
         self.trace_writer = DecisionTraceWriter(storage)
         self.black_box = TradeBlackBox(storage)
-        self.turnover_state = TurnoverState(target_rub=config.turnover_target_rub)
+        self.turnover_governor = TurnoverGovernor(target_rub=config.turnover_target_rub)
+        self.turnover_state = self.turnover_governor.state
+        self.portfolio_brain = PortfolioBrain()
+        self.risk_constitution = RiskConstitution(
+            max_position_size=config.max_position_size,
+            max_total_exposure=config.max_total_exposure,
+            min_reward_risk=config.min_reward_risk,
+        )
+        self.risk_firewall = RiskFirewall(self.risk_constitution)
+        self.stage_manager = CompetitionStageManager(config.stage)
+        self.rule_guard = CompetitionRuleGuard()
+        self.scoring_tracker = ScoringTracker()
         self.cycle_index = 0
 
     def run_forever(self) -> None:
@@ -90,7 +108,22 @@ class AgentLoop:
         opportunities = self._rank_opportunities(features)
         council_decisions = self._vote(opportunities)
         portfolio = self.broker.get_portfolio()
-        trade_decision, risk_report = self._plan_and_check(portfolio, opportunities, council_decisions, cycle_id)
+        plan = self.portfolio_brain.plan(
+            cycle_id=cycle_id,
+            portfolio=portfolio,
+            opportunities=opportunities,
+            latest_prices=market_snapshot.latest_prices,
+            max_position_size=self.config.max_position_size,
+        )
+        trade_decision = self.portfolio_brain.to_trade_decision(plan, market_snapshot.latest_prices)
+        selected_opportunity = next((o for o in opportunities if o.symbol == trade_decision.symbol), None)
+        risk_report = self.risk_firewall.validate(
+            decision=trade_decision,
+            portfolio=portfolio,
+            opportunity=selected_opportunity,
+            turnover_state=self.turnover_state,
+        )
+        trade_decision.risk_report = risk_report
         order_result: Optional[OrderResult] = None
         if risk_report.approved and trade_decision.action == TradeAction.BUY and trade_decision.symbol:
             order = OrderRequest(
@@ -100,17 +133,15 @@ class AgentLoop:
                 reason=trade_decision.reason,
             )
             order_result = self.broker.place_order(order)
-            if order_result.avg_fill_price and order_result.filled_quantity:
-                self.turnover_state.current_rub += order_result.avg_fill_price * order_result.filled_quantity
-                self.turnover_state.progress = min(1.0, self.turnover_state.current_rub / self.turnover_state.target_rub)
-        scoring = ScoringState(portfolio_value=portfolio.total_value, estimated_portfolio_score=0.0)
-        rule_check = RuleCheckResult(
-            compliant=True,
-            checks={
-                "remote_manual_control": "PASS",
-                "storage_root": "PASS",
-                "turnover_tracking": "PASS",
-            },
+            self.turnover_state = self.turnover_governor.update_from_order(order_result)
+        scoring = self.scoring_tracker.estimate(portfolio)
+        policy = self.stage_manager.policy()
+        rule_check = self.rule_guard.check(
+            policy=policy,
+            turnover_state=self.turnover_state,
+            commercial_licenses_ok=True,
+            uses_remote_portfolio_control=False,
+            storage_root=str(self.storage.root),
         )
         trace = DecisionTrace(
             cycle_id=cycle_id,
