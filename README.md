@@ -1,159 +1,53 @@
-# AlphaForge Autopilot
+# MOEX-hack
 
-**AlphaForge Autopilot** — базовый каркас автономного торгового агента для MOEX AI Hackathon / ArenaGo.
+Мульти-агентная система для хакатона MOEX. Репозиторий разделён по ролям команды.
 
-Это не финальный продукт и не набор заглушек “для красоты”. Это общий рабочий фундамент, от которого команда расходится по ролям и дальше дописывает свои зоны.
+## Роль 2 (реализовано)
 
-## Что уже есть в базе
+**Market / Opportunities / Strategies** — модуль `role2_market/`:
 
-- единая структура проекта;
-- `core/schemas.py` как общий контракт между модулями;
-- конфиги в `configs/`;
-- готовность к хранению состояния в `/data`;
-- `BrokerAdapter`;
-- рабочий `MockBroker`;
-- базовый `PaperBroker`;
-- заготовка `ArenaGoBroker`;
-- минимальный автономный `AgentLoop`;
-- Decision Trace и Trade Black Box;
-- SQLite + JSONL storage;
-- FastAPI read API;
-- Streamlit dashboard;
-- Dockerfile и `entrypoint.sh`;
-- smoke test.
+- загрузка данных с MOEX ISS;
+- расчёт рыночных метрик по universe;
+- детекция возможностей;
+- план стратегий в `bus/` для Risk / Execution.
 
-## Главная логика проекта
+Подробности: [role2_market/README.md](role2_market/README.md)
 
-Агент должен работать как автономный portfolio manager:
-
-```text
-Market data
-→ Opportunities
-→ Strategy decision
-→ Portfolio / Risk check
-→ Execution
-→ Decision Trace
-→ Dashboard / Reports
-```
-
-На этапе разработки сначала используем `mock` и `paper` режимы. Боевой режим для хакатона — `sandbox` через ArenaGo.
-
-## Важные правила хакатона
-
-1. Агент должен торговать автономно.
-2. На автономном этапе нельзя удалённо управлять портфелем.
-3. Все постоянные данные в бою должны храниться в `/data`.
-4. ArenaGo API ключ берём из переменной `SANDBOX_API_KEY`.
-5. LLM не должна быть в критическом торговом пути.
-6. Каждое решение должно быть воспроизводимо через Decision Trace.
-7. Детали API брокера должны быть только внутри broker adapter.
-8. Не используем модели/технологии с неподходящей лицензией.
-
-## Основные режимы запуска
-
-```bash
-python run_agent.py --mode mock
-python run_agent.py --mode paper
-python run_agent.py --mode sandbox
-python run_paper.py
-python run_backtest.py
-python scripts/smoke_test.py
-```
-
-## Быстрый старт локально
-
-### Windows Git Bash / Linux / macOS
+## Быстрый старт
 
 ```bash
 python -m venv .venv
-source .venv/Scripts/activate  # Windows Git Bash
-# source .venv/bin/activate    # Linux/macOS
+.venv\Scripts\activate   # Windows
 pip install -r requirements.txt
-python scripts/smoke_test.py
-python run_agent.py --mode mock --cycles 3 --interval 0
+python examples/run_role2_offline.py
+python -m role2_market.cli --input bus/role2_input.example.json --print
 ```
 
-### API
-
-В отдельном терминале:
+## Тесты
 
 ```bash
-uvicorn alphaforge.api.main:app --reload --host 0.0.0.0 --port 8000
+pip install pytest
+pytest tests/ -q
 ```
 
-Проверка:
+## Структура
 
-```text
-http://localhost:8000/health
+```
+MOEX-hack/
+├── bus/                 # JSON-шина между агентами
+├── contracts/           # JSON Schema контрактов
+├── role2_market/        # Роль 2
+├── tests/
+└── examples/
 ```
 
-### Dashboard
+## Синхронизация с GitHub
 
-В отдельном терминале:
+Репозиторий `Code-Brew-Git-Hub/MOEX-hack` на момент разработки недоступен публично (404). После создания/открытия репозитория:
 
 ```bash
-streamlit run alphaforge/dashboard/app.py
+git remote add origin https://github.com/Code-Brew-Git-Hub/MOEX-hack.git
+git add .
+git commit -m "Add Role 2 market opportunities strategies module"
+git push -u origin main
 ```
-
-Это наш web trading terminal. Он должен быть read-only: смотреть можно, вручную торговать через него нельзя.
-
-## Переменные окружения
-
-Скопируйте `.env.example` в `.env`:
-
-```bash
-cp .env.example .env
-```
-
-В боевом деплое ключ ArenaGo должен приходить через:
-
-```text
-SANDBOX_API_KEY
-```
-
-## Как команде работать дальше
-
-Сначала все проверяют, что база запускается:
-
-```bash
-python scripts/smoke_test.py
-python run_agent.py --mode mock --cycles 1 --interval 0
-```
-
-Потом каждый работает в своей ветке:
-
-- роль 1: `feature/core-execution`;
-- роль 2: `feature/market-strategies`;
-- роль 3: `feature/risk-competition-memory`;
-- роль 4: `feature/api-dashboard-reports`.
-
-## Роли команды
-
-### Роль 1 — Trading Core / ArenaGo / Execution / Ops
-
-Отвечает за то, чтобы агент реально запускался, торговал через ArenaGo, обрабатывал ошибки API, сопровождал позиции и восстанавливался после рестарта.
-
-### Роль 2 — Market / Opportunities / Strategies
-
-Отвечает за то, чтобы агент находил хорошие сделки среди 20 бумаг ArenaGo: признаки, режим рынка, opportunity ranking, alpha score, стратегии и strategy council.
-
-### Роль 3 — Portfolio / Risk / Competition / Memory / AI
-
-Отвечает за то, чтобы агент не нарушал правила, не сливал портфель, контролировал оборот, логировал решения и адаптировался после результатов.
-
-### Роль 4 — API / Dashboard / Reports / Docs / Demo
-
-Отвечает за API, dashboard, отчёты, документацию и демонстрацию, чтобы эксперты быстро поняли, как работает агент.
-
-## Правило разработки
-
-Фича считается готовой только если:
-
-1. использует схемы из `core/schemas.py`;
-2. встроена в общий pipeline;
-3. имеет обработку ошибок;
-4. пишет важные данные в Decision Trace / logs;
-5. не ломает `mock` режим;
-6. видна через API, dashboard или отчёт.
-
-Не делаем 100 несвязанных фич. Сначала рабочий автономный контур, потом усиление по ролям.

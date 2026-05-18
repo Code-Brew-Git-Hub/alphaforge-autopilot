@@ -1,0 +1,6 @@
+{
+  "run_id": "demo-run-001",
+  "universe": ["SBER", "GAZP", "LKOH", "GMKN"],
+  "risk_budget": 0.75,
+  "preferred_strategies": ["momentum", "breakout"]
+}
