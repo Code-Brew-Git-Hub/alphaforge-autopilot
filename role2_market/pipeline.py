@@ -44,7 +44,7 @@ class Role2Pipeline:
 
         universe = role_input.universe or settings.default_universe
         snapshots = self._analyzer.analyze_universe(universe)
-        opportunities = self._opportunities.detect(snapshots)
+        opportunities = self._opportunities.detect(snapshots, min_score=role_input.min_opportunity_score)
         assignments = self._strategies.build_plan(opportunities, role_input)
 
         market_payload = MarketStatePayload(

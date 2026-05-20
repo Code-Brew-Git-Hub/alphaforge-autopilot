@@ -52,9 +52,22 @@ docker run --rm -p 8000:8000 -v "$(pwd)/data:/data" alphaforge-autopilot api
 | Переменная | Назначение |
 |------------|------------|
 | `SANDBOX_API_KEY` | Токен ArenaGo (обязателен для sandbox) |
+| `ALPHAFORGE_MODE` | `sandbox` \| `mock` \| `paper` — если не задан `--mode` в `run_agent.py` |
+| `ALPHAFORGE_STAGE` | Стадия хакатона: `stage_1_dev`, `stage_2_autonomous`, `stage_3_review` (перекрывает `competition.yaml`) |
+| `ARENAGO_BOT` | Имя бота в ArenaGo (перекрывает `configs/arenago.yaml` → `bot`) |
+| `ARENAGO_PORTFOLIO` | Имя портфеля / идентификатор для `/api/positions/{portfolio}` (перекрывает `portfolio` в YAML) |
+| `ARENAGO_API_BASE_URL` | Базовый URL API (по умолчанию `https://arenago.ru`) |
 | `ALPHAFORGE_DATA_DIR` | Переопределить корень данных (по умолчанию `/data`) |
 | `ALPHAFORGE_CONFIG_DIR` | Путь к `configs/` |
 | `ALPHAFORGE_ENV_FILE` | Путь к `.env` (по умолчанию `.env`) |
+
+## Чек-лист перед запуском на ArenaGo
+
+1. В личном кабинете ArenaGo: **API Token Generation** → токен в **`SANDBOX_API_KEY`** (GitLab CI/CD variable или секреты деплоя).
+2. Имена **`bot`** и **`portfolio`** в `configs/arenago.yaml` совпадают с кабинетом (или задайте **`ARENAGO_BOT`** / **`ARENAGO_PORTFOLIO`**).
+3. Для автономной недели: **`ALPHAFORGE_STAGE=stage_2_autonomous`** (или правка `competition.yaml`).
+4. Образ собирается из корневого **Dockerfile**; том **`/data`** подключён — чекпоинты и trace переживут редеплой.
+5. `python run_agent.py --mode sandbox` или контейнер с **`entrypoint.sh`** `agent` (по умолчанию `sandbox`).
 
 ## Что должно появиться в `/data` после работы агента
 

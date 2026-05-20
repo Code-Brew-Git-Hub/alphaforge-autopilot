@@ -18,6 +18,26 @@ from alphaforge.memory.storage import build_storage
 
 _log = logging.getLogger(__name__)
 
+_VALID_MODES = frozenset({"mock", "paper", "sandbox"})
+
+
+def _resolve_run_mode(cli_mode: str | None, configs: dict) -> str:
+    """CLI --mode wins, then ALPHAFORGE_MODE, then app.yaml mode, else mock."""
+    env_mode = (os.getenv("ALPHAFORGE_MODE") or "").strip().lower()
+    yaml_mode = str(configs.get("app", {}).get("mode", "mock") or "mock").strip().lower()
+    for candidate in (cli_mode, env_mode, yaml_mode):
+        if candidate and candidate in _VALID_MODES:
+            return candidate
+    return "mock"
+
+
+def _resolve_competition_stage(configs: dict) -> str:
+    """ALPHAFORGE_STAGE overrides competition.yaml (use stage_2_autonomous on ArenaGo phase 2)."""
+    env_stage = (os.getenv("ALPHAFORGE_STAGE") or "").strip()
+    if env_stage:
+        return env_stage
+    return str(configs.get("competition", {}).get("stage", "stage_1_dev"))
+
 
 def build_broker(mode: str, configs: dict):
     assets = configs["universe"]["assets"]
@@ -36,11 +56,13 @@ def build_broker(mode: str, configs: dict):
             )
             for item in assets
         ]
-        bot = str(ag.get("bot", "AlphaForge"))
-        portfolio = str(ag.get("portfolio", bot))
+        bot = (os.getenv("ARENAGO_BOT") or ag.get("bot") or "AlphaForge").strip()
+        portfolio = (os.getenv("ARENAGO_PORTFOLIO") or ag.get("portfolio") or bot).strip()
         return ArenaGoBroker(
             api_key_env=str(ag.get("api_key_env", "SANDBOX_API_KEY")),
-            api_base_url=str(ag.get("api_base_url", "https://arenago.ru")),
+            api_base_url=str(
+                os.getenv("ARENAGO_API_BASE_URL") or ag.get("api_base_url") or "https://arenago.ru"
+            ).rstrip("/"),
             bot=bot,
             portfolio=portfolio,
             instruments=instruments,
@@ -52,27 +74,38 @@ def build_broker(mode: str, configs: dict):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["mock", "paper", "sandbox"], default="mock")
+    parser = argparse.ArgumentParser(
+        description="AlphaForge trading agent. For ArenaGo use --mode sandbox (or set ALPHAFORGE_MODE=sandbox)."
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["mock", "paper", "sandbox"],
+        default=None,
+        help="Broker mode. If omitted: ALPHAFORGE_MODE env, then app.yaml mode, then mock.",
+    )
     parser.add_argument("--cycles", type=int, default=None)
     parser.add_argument("--interval", type=int, default=None)
     args = parser.parse_args()
     load_env_file()
-    if args.mode == "sandbox" and not os.getenv("SANDBOX_API_KEY"):
-        raise SystemExit(
-            "SANDBOX_API_KEY is required for --mode sandbox. "
-            "Set it in .env or the environment (ArenaGo profile → API Token Generation)."
-        )
 
     loader = ConfigLoader()
     configs = loader.load_all()
+    mode = _resolve_run_mode(args.mode, configs)
+
+    if mode == "sandbox" and not os.getenv("SANDBOX_API_KEY"):
+        raise SystemExit(
+            "SANDBOX_API_KEY is required for ArenaGo (sandbox mode). "
+            "Set it in the environment (GitLab variable SANDBOX_API_KEY / ArenaGo → API Token Generation)."
+        )
+
     setup_logging(configs.get("app", {}).get("log_level", "INFO"))
     data_dir = resolve_data_dir(configs)
     storage = build_storage(data_dir)
-    broker = build_broker(args.mode, configs)
+    broker = build_broker(mode, configs)
+    stage = _resolve_competition_stage(configs)
     config = AgentLoopConfig(
-        mode=args.mode,
-        stage=configs.get("competition", {}).get("stage", "stage_1_dev"),
+        mode=mode,
+        stage=stage,
         cycle_interval_seconds=args.interval if args.interval is not None else configs.get("app", {}).get("cycle_interval_seconds", 10),
         max_cycles=args.cycles if args.cycles is not None else configs.get("app", {}).get("max_cycles"),
         base_position_fraction=configs.get("portfolio", {}).get("base_position_fraction", 0.10),
@@ -103,7 +136,7 @@ def main() -> None:
         signal.signal(signal.SIGTERM, _graceful_shutdown)
     signal.signal(signal.SIGINT, _graceful_shutdown)
 
-    _log.info("Starting AlphaForge mode=%s data_dir=%s", args.mode, data_dir)
+    _log.info("Starting AlphaForge mode=%s stage=%s data_dir=%s", mode, stage, data_dir)
     try:
         agent.run_forever()
     except KeyboardInterrupt:

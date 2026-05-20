@@ -25,6 +25,7 @@ from alphaforge.core.schemas import (
     OrderRequest,
     OrderResult,
     OrderSide,
+    OrderStatus,
     PortfolioState,
     RiskMode,
     RiskReport,
@@ -104,6 +105,7 @@ class AgentLoop:
             execution_config or ExecutionEngineConfig(),
         )
         self.turnover_state = self.recovery.load_turnover(TurnoverState(target_rub=config.turnover_target_rub))
+        self.turnover_governor.state = self.turnover_state
         self.cycle_index = self.recovery.load_cycle_index()
         self.recovery.restore_engine(self.execution)
 
@@ -118,6 +120,7 @@ class AgentLoop:
         self.cycle_index += 1
         cycle_id = str(uuid4())
         self.execution.on_cycle_start()
+        self.turnover_governor.state = self.turnover_state
         status = AgentStatus(
             status="RUNNING",
             mode=self.config.mode,
@@ -132,29 +135,8 @@ class AgentLoop:
         portfolio: Optional[PortfolioState] = None
         risk_report = RiskReport(approved=False, checks={"cycle": "INIT"}, reasons=["cycle not started"])
         trade_decision = TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="init")
-
-        market_snapshot = self.broker.get_market_data(cycle_id)
-        features = self._build_features(market_snapshot.candles)
-        opportunities = self._rank_opportunities(features)
-        council_decisions = self._vote(opportunities)
-        portfolio = self.broker.get_portfolio()
-        plan = self.portfolio_brain.plan(
-            cycle_id=cycle_id,
-            portfolio=portfolio,
-            opportunities=opportunities,
-            latest_prices=market_snapshot.latest_prices,
-            max_position_size=self.config.max_position_size,
-        )
-        trade_decision = self.portfolio_brain.to_trade_decision(plan, market_snapshot.latest_prices)
-        selected_opportunity = next((o for o in opportunities if o.symbol == trade_decision.symbol), None)
-        risk_report = self.risk_firewall.validate(
-            decision=trade_decision,
-            portfolio=portfolio,
-            opportunity=selected_opportunity,
-            turnover_state=self.turnover_state,
-        )
-        trade_decision.risk_report = risk_report
         order_result: Optional[OrderResult] = None
+
         try:
             market_snapshot = self.broker.get_market_data(cycle_id)
             features = self._build_features(market_snapshot.candles)
@@ -174,33 +156,28 @@ class AgentLoop:
                 local_portfolio,
                 latest_prices=latest_prices,
             )
-            trade_decision, risk_report = self._plan_and_check(
-                portfolio,
-                opportunities,
-                cycle_id,
-                latest_prices,
+            trade_decision, risk_report = self._decide_trade(
+                cycle_id=cycle_id,
+                portfolio=portfolio,
+                opportunities=opportunities,
+                latest_prices=latest_prices,
             )
-            if risk_report.approved and trade_decision.action == TradeAction.BUY and trade_decision.symbol:
-                order = OrderRequest(
-                    symbol=trade_decision.symbol,
-                    side=OrderSide.BUY,
-                    quantity=trade_decision.quantity,
-                    reason=trade_decision.reason,
-                )
-                order_result = self.execution.submit(order, cycle_id)
-                if order_result.avg_fill_price and order_result.filled_quantity:
-                    notional = order_result.avg_fill_price * order_result.filled_quantity
-                    self.turnover_state = self.turnover_state.model_copy(
-                        update={
-                            "current_rub": self.turnover_state.current_rub + notional,
-                            "progress": min(
-                                1.0,
-                                (self.turnover_state.current_rub + notional)
-                                / max(self.turnover_state.target_rub, 1.0),
-                            ),
-                            "updated_at": utc_now(),
-                        }
+            if risk_report.approved and trade_decision.symbol and trade_decision.quantity > 0:
+                if trade_decision.action in {TradeAction.BUY, TradeAction.ADD}:
+                    side = OrderSide.BUY
+                elif trade_decision.action in {TradeAction.SELL, TradeAction.REDUCE, TradeAction.CLOSE}:
+                    side = OrderSide.SELL
+                else:
+                    side = None
+                if side is not None:
+                    order = OrderRequest(
+                        symbol=trade_decision.symbol,
+                        side=side,
+                        quantity=trade_decision.quantity,
+                        reason=trade_decision.reason,
                     )
+                    order_result = self.execution.submit(order, cycle_id)
+                    self._apply_fill_to_turnover(order_result)
         except Exception as exc:
             logger.exception("Agent cycle failed: %s", exc)
             status = touch_heartbeat(status, error=str(exc))
@@ -220,8 +197,14 @@ class AgentLoop:
                 reasons=[str(exc)],
                 risk_mode=RiskMode.LOCKDOWN,
             )
-            order_result = self.broker.place_order(order)
-            self.turnover_state = self.turnover_governor.update_from_order(order_result)
+            trade_decision = TradeDecision(
+                cycle_id=cycle_id,
+                action=TradeAction.HOLD,
+                reason=f"cycle_exception: {exc}",
+                risk_report=risk_report,
+            )
+            order_result = None
+
         scoring = self.scoring_tracker.estimate(portfolio)
         policy = self.stage_manager.policy()
         rule_check = self.rule_guard.check(
@@ -231,7 +214,7 @@ class AgentLoop:
             uses_remote_portfolio_control=False,
             storage_root=str(self.storage.root),
         )
-        rule_check = self._build_rule_check()
+        rule_check = self._merge_rule_check(rule_check)
         trace = DecisionTrace(
             cycle_id=cycle_id,
             market_snapshot=market_snapshot,
@@ -256,6 +239,113 @@ class AgentLoop:
         )
         logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
+
+    def _apply_fill_to_turnover(self, order_result: OrderResult) -> None:
+        if order_result.status not in {OrderStatus.FILLED, OrderStatus.PARTIALLY_FILLED}:
+            return
+        if not order_result.avg_fill_price or not order_result.filled_quantity:
+            return
+        self.turnover_governor.state = self.turnover_state
+        self.turnover_state = self.turnover_governor.update_from_order(order_result)
+
+    def _merge_rule_check(self, base: RuleCheckResult) -> RuleCheckResult:
+        storage_ok = self.storage.root.is_dir() and self.storage.checkpoints_dir.is_dir()
+        checks = dict(base.checks)
+        checks["storage_layout"] = "PASS" if storage_ok else "FAIL"
+        violations = list(base.violations)
+        if not storage_ok:
+            violations.append("storage directories missing")
+        compliant = base.compliant and storage_ok
+        return RuleCheckResult(compliant=compliant, checks=checks, violations=violations)
+
+    def _decide_trade(
+        self,
+        *,
+        cycle_id: str,
+        portfolio: PortfolioState,
+        opportunities: List[Opportunity],
+        latest_prices: Dict[str, float],
+    ) -> tuple[TradeDecision, RiskReport]:
+        if self.execution.safe_mode_remaining_cycles > 0:
+            risk = RiskReport(
+                approved=False,
+                checks={"execution": "SAFE_MODE"},
+                reasons=["execution_safe_mode"],
+                risk_mode=RiskMode.DEFENSE,
+            )
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason="execution_safe_mode",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
+        heat = self.portfolio_brain.heat_meter.calculate(portfolio)
+        hint_mode, _ = self.turnover_governor.mode_hint(
+            days_left=14.0,
+            portfolio_heat=heat.heat_score,
+            daily_drawdown=0.0,
+        )
+        effective_risk = heat.mode
+        if heat.mode not in {RiskMode.LOCKDOWN, RiskMode.DEFENSE} and hint_mode == RiskMode.OPPORTUNITY:
+            effective_risk = RiskMode.OPPORTUNITY
+
+        plan = self.portfolio_brain.plan(
+            cycle_id=cycle_id,
+            portfolio=portfolio,
+            opportunities=opportunities,
+            latest_prices=latest_prices,
+            max_position_size=self.config.max_position_size,
+            risk_mode=effective_risk,
+        )
+
+        for action in plan.actions:
+            if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE}:
+                continue
+            if action.quantity_delta >= 0:
+                continue
+            qty = abs(int(action.quantity_delta))
+            if qty <= 0:
+                continue
+            price = float(latest_prices.get(action.symbol) or action.estimated_price or 0.0)
+            if price <= 0:
+                price = PositionManager.resolve_market_price(action.symbol, portfolio, latest_prices)
+            if price <= 0:
+                continue
+            td = TradeDecision(
+                cycle_id=cycle_id,
+                symbol=action.symbol,
+                action=action.action,
+                quantity=qty,
+                price=price or None,
+                reason=action.reason or "portfolio rebalancing reduce",
+            )
+            opp = next((o for o in opportunities if o.symbol == action.symbol), None)
+            risk = self.risk_firewall.validate(
+                decision=td,
+                portfolio=portfolio,
+                opportunity=opp,
+                turnover_state=self.turnover_state,
+            )
+            td.risk_report = risk
+            return td, risk
+
+        buy_td = self.portfolio_brain.to_trade_decision(plan, latest_prices)
+        if buy_td.action in {TradeAction.BUY, TradeAction.ADD} and buy_td.symbol and buy_td.quantity > 0:
+            selected_opp = next((o for o in opportunities if o.symbol == buy_td.symbol), None)
+            risk = self.risk_firewall.validate(
+                decision=buy_td,
+                portfolio=portfolio,
+                opportunity=selected_opp,
+                turnover_state=self.turnover_state,
+            )
+            buy_td.risk_report = risk
+            return buy_td, risk
+
+        return self._plan_and_check(portfolio, opportunities, cycle_id, latest_prices)
 
     def _build_features(self, candles_by_symbol: Dict[str, list]) -> List[FeatureSet]:
         features: List[FeatureSet] = []
@@ -359,19 +449,6 @@ class AgentLoop:
                 )
             )
         return decisions
-
-    def _build_rule_check(self) -> RuleCheckResult:
-        storage_ok = self.storage.root.is_dir() and self.storage.checkpoints_dir.is_dir()
-        turnover_ok = self.turnover_state.target_rub > 0
-        checks = {
-            "remote_manual_control": "PASS",
-            "storage_root": "PASS" if storage_ok else "FAIL",
-            "turnover_tracking": "PASS" if turnover_ok else "FAIL",
-        }
-        return RuleCheckResult(
-            compliant=all(v == "PASS" for v in checks.values()),
-            checks=checks,
-        )
 
     def _plan_and_check(
         self,

@@ -33,7 +33,9 @@ def test_pipeline_writes_bus_files(tmp_path):
         analyzer=MarketAnalyzer(client=MockMoexIssClient()),
         bus_dir=tmp_path,
     )
-    plan = pipeline.run(Role2Input(run_id="test-run", universe=["SBER", "GAZP"]))
+    plan = pipeline.run(
+        Role2Input(run_id="test-run", universe=["SBER", "GAZP"], min_opportunity_score=0.0)
+    )
     assert (tmp_path / "role2_strategy_plan_latest.json").exists()
     assert plan.run_id == "test-run"
     assert plan.assignments

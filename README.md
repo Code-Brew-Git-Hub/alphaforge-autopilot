@@ -54,7 +54,8 @@ Market data
 ```bash
 python run_agent.py --mode mock
 python run_agent.py --mode paper
-python run_agent.py --mode sandbox
+python run_agent.py --mode sandbox   # нужен SANDBOX_API_KEY
+# Режим без --mode: приоритет ALPHAFORGE_MODE → app.yaml mode → mock
 python run_paper.py
 python run_backtest.py
 python scripts/smoke_test.py
@@ -99,17 +100,29 @@ streamlit run alphaforge/dashboard/app.py
 
 ## Переменные окружения
 
-Скопируйте `.env.example` в `.env`:
+Скопируйте `.env.example` в `.env` и при необходимости задайте **`ARENAGO_BOT`** / **`ARENAGO_PORTFOLIO`** (как в кабинете ArenaGo).
 
-```bash
-cp .env.example .env
-```
+В GitLab / Docker организаторы обычно пробрасывают **`SANDBOX_API_KEY`**. Для автономной недели задайте **`ALPHAFORGE_STAGE=stage_2_autonomous`**.
 
-В боевом деплое ключ ArenaGo должен приходить через:
+Полная таблица переменных и чек-лист деплоя: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Основные переменные:
 
 ```text
-SANDBOX_API_KEY
+SANDBOX_API_KEY          # обязателен для sandbox
+ALPHAFORGE_MODE          # sandbox | mock | paper (если не передан --mode)
+ALPHAFORGE_STAGE         # stage_1_dev | stage_2_autonomous | stage_3_review
+ARENAGO_BOT              # опционально, перекрывает configs/arenago.yaml
+ARENAGO_PORTFOLIO        # опционально
 ```
+
+## ArenaGo (sandbox)
+
+1. Имена **bot** / **portfolio** в `configs/arenago.yaml` или через env совпадают с ArenaGo.  
+2. Запуск: `python run_agent.py --mode sandbox` или Docker `entrypoint.sh agent` (по умолчанию `sandbox`).  
+3. Данные: **`/data`** (volume); в образе задано `ALPHAFORGE_MODE=sandbox`, ключ — только из окружения.
+
+Подробнее: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Как команде работать дальше
 

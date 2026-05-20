@@ -1,3 +1,9 @@
+# ArenaGo sandbox (MOEX hackathon). HTTP only in alphaforge/brokers/arenago.py.
+#
+# bot / portfolio: must match names in your ArenaGo cabinet (same as API examples).
+# Override without editing this file:
+#   ARENAGO_BOT, ARENAGO_PORTFOLIO, ARENAGO_API_BASE_URL (optional),
+#   SANDBOX_API_KEY — injected by organizers in GitLab / deployment.
 api_base_url: https://arenago.ru
 api_key_env: SANDBOX_API_KEY
 bot: AlphaForge
@@ -5,4 +11,3 @@ portfolio: AlphaForge
 timeout_seconds: 15
 max_retries: 4
 retry_backoff_seconds: 1.5
-# All ArenaGo HTTP usage is confined to alphaforge/brokers/arenago.py.

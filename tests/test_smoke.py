@@ -14,7 +14,6 @@ def test_mock_agent_cycle(tmp_path: Path):
         broker,
         storage,
         AgentLoopConfig(mode="mock", max_cycles=1, cycle_interval_seconds=0),
-        configs=configs,
     )
     trace = loop.run_cycle()
     assert trace.cycle_id

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from alphaforge.role2_pipeline import Role2Result
+from alphaforge.role2_result import Role2Result
 
 
 def export_role2_snapshot(result: Role2Result, cycle_id: str, bus_dir: Path | str = "bus") -> Path:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from alphaforge.core.schemas import (
@@ -24,6 +23,7 @@ from alphaforge.market.volatility_shock import VolatilityShockDetector
 from alphaforge.opportunities.radar import OpportunityRadar
 from alphaforge.opportunities.ranking import OpportunityRanking
 from alphaforge.role2_export import export_role2_snapshot
+from alphaforge.role2_result import Role2Result
 from alphaforge.strategies.breakout import BreakoutStrategy
 from alphaforge.strategies.council import StrategyCouncil
 from alphaforge.strategies.defensive_exit import DefensiveExitStrategy
@@ -32,20 +32,6 @@ from alphaforge.strategies.mean_reversion import MeanReversionStrategy
 from alphaforge.strategies.momentum import MomentumStrategy
 from alphaforge.strategies.quarantine import StrategyQuarantine
 from alphaforge.strategies.trend_pullback import TrendPullbackStrategy
-
-
-@dataclass
-class Role2Result:
-    features: List[FeatureSet]
-    opportunities: List[Opportunity]
-    council_decisions: List[CouncilDecision]
-    global_regime: MarketRegime
-    market_map_summary: str = ""
-    rejections: List[str] = field(default_factory=list)
-    sector_scores: Dict[str, float] = field(default_factory=dict)
-    session_snapshot: Dict[str, Any] = field(default_factory=dict)
-    volatility_shocks: List[Dict[str, Any]] = field(default_factory=list)
-    symbol_regimes: Dict[str, MarketRegime] = field(default_factory=dict)
 
 
 class Role2Pipeline:

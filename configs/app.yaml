@@ -1,3 +1,6 @@
+# AlphaForge — application defaults.
+# mode: used by run_agent when --mode and ALPHAFORGE_MODE are unset (keep mock for local; Docker passes --mode sandbox).
+# cycle_interval_seconds: pause between agent cycles; increase if ArenaGo rate-limits (e.g. 30–60).
 app_name: AlphaForge Autopilot
 mode: mock
 cycle_interval_seconds: 10

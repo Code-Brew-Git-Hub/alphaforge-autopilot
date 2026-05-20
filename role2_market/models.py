@@ -47,6 +47,10 @@ class Role2Input(BaseModel):
     universe: list[str] = Field(default_factory=list)
     risk_budget: float = Field(1.0, ge=0, le=1, description="0..1 position sizing hint")
     preferred_strategies: list[StrategyId] = Field(default_factory=list)
+    min_opportunity_score: float | None = Field(
+        default=None,
+        description="Override settings min score for tests / calibration (None = use settings default)",
+    )
 
 
 class Opportunity(BaseModel):

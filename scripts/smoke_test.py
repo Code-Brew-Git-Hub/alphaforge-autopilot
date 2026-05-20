@@ -15,7 +15,7 @@ from alphaforge.memory.storage import build_storage
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         os.environ["ALPHAFORGE_DATA_DIR"] = tmp
         configs = ConfigLoader().load_all()
         assert "universe" in configs, "universe config missing"
@@ -27,7 +27,6 @@ def main() -> None:
             broker=broker,
             storage=storage,
             config=AgentLoopConfig(mode="mock", max_cycles=1, cycle_interval_seconds=0),
-            configs=configs,
         )
         trace = loop.run_cycle()
         assert isinstance(trace, DecisionTrace)

@@ -1,9 +1,11 @@
 FROM python:3.11-slim
 
+# ArenaGo / hackathon defaults (entrypoint also passes --mode sandbox).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     ALPHAFORGE_DATA_DIR=/data \
-    ALPHAFORGE_CONFIG_DIR=/app/configs
+    ALPHAFORGE_CONFIG_DIR=/app/configs \
+    ALPHAFORGE_MODE=sandbox
 
 WORKDIR /app
 
