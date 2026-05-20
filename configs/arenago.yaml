@@ -1,7 +1,8 @@
-api_base_url: https://arenago.example/api
+api_base_url: https://arenago.ru
 api_key_env: SANDBOX_API_KEY
-timeout_seconds: 10
-max_retries: 3
+bot: AlphaForge
+portfolio: AlphaForge
+timeout_seconds: 15
+max_retries: 4
 retry_backoff_seconds: 1.5
-# ArenaGo API details are isolated in alphaforge/brokers/arenago.py.
-# Replace endpoints after official API docs are available.
+# All ArenaGo HTTP usage is confined to alphaforge/brokers/arenago.py.

@@ -13,7 +13,7 @@
 - `BrokerAdapter`;
 - рабочий `MockBroker`;
 - базовый `PaperBroker`;
-- заготовка `ArenaGoBroker`;
+- рабочий `ArenaGoBroker` (`--mode sandbox`, см. `docs/API-Methods.md`);
 - минимальный автономный `AgentLoop`;
 - Decision Trace и Trade Black Box;
 - SQLite + JSONL storage;
@@ -157,3 +157,16 @@ python run_agent.py --mode mock --cycles 1 --interval 0
 6. видна через API, dashboard или отчёт.
 
 Не делаем 100 несвязанных фич. Сначала рабочий автономный контур, потом усиление по ролям.
+
+## Документация
+
+| Документ | Содержание |
+|----------|------------|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, границы модулей, `/data` |
+| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Аудит vs общий промпт, backlog |
+| [docs/MODULES.md](docs/MODULES.md) | Справочник файлов по пакетам |
+| [docs/API-Methods.md](docs/API-Methods.md) | ArenaGo REST API |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, sandbox, переменные |
+| [docs/RULE_COMPLIANCE.md](docs/RULE_COMPLIANCE.md) | Правила хакатона |
+| [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | Воспроизводимость решений |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Сценарий демо для экспертов |
