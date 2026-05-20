@@ -73,7 +73,7 @@ def main() -> None:
     config = AgentLoopConfig(
         mode=args.mode,
         stage=configs.get("competition", {}).get("stage", "stage_1_dev"),
-        cycle_interval_seconds=args.interval or configs.get("app", {}).get("cycle_interval_seconds", 10),
+        cycle_interval_seconds=args.interval if args.interval is not None else configs.get("app", {}).get("cycle_interval_seconds", 10),
         max_cycles=args.cycles if args.cycles is not None else configs.get("app", {}).get("max_cycles"),
         base_position_fraction=configs.get("portfolio", {}).get("base_position_fraction", 0.10),
         max_position_size=configs.get("risk_constitution", {}).get("max_position_size", 0.20),
