@@ -275,6 +275,89 @@ class MemoryUpdate(StrictModel):
     rollbackable: bool = True
 
 
+class PortfolioAction(StrictModel):
+    symbol: str
+    action: TradeAction
+    target_quantity: int = 0
+    quantity_delta: int = 0
+    estimated_price: float = 0.0
+    estimated_value: float = 0.0
+    reason: str = ""
+
+
+class PortfolioPlan(StrictModel):
+    cycle_id: str
+    actions: List[PortfolioAction] = Field(default_factory=list)
+    selected_symbol: Optional[str] = None
+    risk_mode: RiskMode = RiskMode.NORMAL
+    target_cash_fraction: float = Field(ge=0, le=1, default=0.15)
+    projected_cash: Optional[float] = None
+    notes: List[str] = Field(default_factory=list)
+
+
+class PortfolioHeat(StrictModel):
+    heat_score: float = Field(ge=0, le=100)
+    mode: RiskMode = RiskMode.NORMAL
+    components: Dict[str, float] = Field(default_factory=dict)
+    reasons: List[str] = Field(default_factory=list)
+
+
+class WhatIfResult(StrictModel):
+    approved: bool
+    projected_cash: float
+    projected_total_exposure: float = Field(ge=0, default=0.0)
+    projected_position_weight: float = Field(ge=0, default=0.0)
+    projected_positions_count: int = 0
+    reasons: List[str] = Field(default_factory=list)
+
+
+class RiskConstitution(StrictModel):
+    profile: str = "Hackathon Balanced-Alpha"
+    max_position_size: float = Field(gt=0, le=1, default=0.20)
+    max_total_exposure: float = Field(gt=0, le=1, default=0.85)
+    max_daily_drawdown: float = Field(gt=0, le=1, default=0.03)
+    max_total_drawdown: float = Field(gt=0, le=1, default=0.10)
+    min_reward_risk: float = Field(gt=0, default=1.50)
+    require_stop_loss: bool = True
+    max_orders_per_cycle: int = Field(gt=0, default=3)
+    max_trades_per_day: int = Field(gt=0, default=80)
+    block_stale_data: bool = True
+    block_low_liquidity: bool = True
+    block_large_spread_bps: float = Field(gt=0, default=80.0)
+
+
+class StagePolicy(StrictModel):
+    stage: CompetitionStage = CompetitionStage.STAGE_1_DEV
+    manual_override_allowed: bool = True
+    remote_portfolio_control_allowed: bool = True
+    dashboard_read_only: bool = False
+    reason: str = ""
+
+
+class LLMBudgetState(StrictModel):
+    budget_limit_rub: float = 6000.0
+    spent_rub: float = 0.0
+    calls_count: int = 0
+    remaining_rub: float = 6000.0
+    allow_call: bool = True
+    reason: str = ""
+
+
+class AIModelRecord(StrictModel):
+    provider: str
+    model: str
+    license_name: str = "unknown"
+    commercial_use_allowed: bool = False
+    task_types: List[str] = Field(default_factory=list)
+
+
+class RecoveryState(StrictModel):
+    last_checkpoint_id: Optional[str] = None
+    restored: bool = False
+    portfolio_reconciled: bool = False
+    warnings: List[str] = Field(default_factory=list)
+
+
 class DecisionTrace(StrictModel):
     trace_id: str = Field(default_factory=lambda: str(uuid4()))
     cycle_id: str
