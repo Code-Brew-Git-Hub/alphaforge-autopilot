@@ -1,13 +1,21 @@
 [project]
-name = "alphaforge-autopilot"
+name = "moex-hack"
 version = "0.1.0"
-description = "Autonomous ArenaGo trading agent for MOEX AI Hackathon"
-requires-python = ">=3.11"
+description = "MOEX hackathon multi-agent trading system"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.27.0",
+  "pydantic>=2.7.0",
+  "pydantic-settings>=2.3.0",
+  "python-dateutil>=2.9.0",
+]
 
-[tool.ruff]
-line-length = 100
-target-version = "py311"
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+role2 = "role2_market.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]

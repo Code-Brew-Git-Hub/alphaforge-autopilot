@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Role2StrategyPlan",
+  "type": "object",
+  "required": ["agent", "run_id", "as_of", "assignments"],
+  "properties": {
+    "agent": { "const": "role2_market" },
+    "run_id": { "type": "string" },
+    "as_of": { "type": "string", "format": "date-time" },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["secid", "strategy_id", "side", "weight", "confidence"],
+        "properties": {
+          "secid": { "type": "string" },
+          "strategy_id": {
+            "enum": ["momentum", "mean_reversion", "breakout", "hold"]
+          },
+          "side": { "enum": ["long", "short", "flat"] },
+          "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "params": { "type": "object" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "meta": { "type": "object" }
+  }
+}

@@ -10,7 +10,12 @@ def test_mock_agent_cycle(tmp_path: Path):
     configs = ConfigLoader().load_all()
     storage = build_storage(tmp_path)
     broker = MockBroker(configs["universe"]["assets"])
-    loop = AgentLoop(broker, storage, AgentLoopConfig(mode="mock", max_cycles=1, cycle_interval_seconds=0))
+    loop = AgentLoop(
+        broker,
+        storage,
+        AgentLoopConfig(mode="mock", max_cycles=1, cycle_interval_seconds=0),
+        configs=configs,
+    )
     trace = loop.run_cycle()
     assert trace.cycle_id
     assert trace.agent_status is not None

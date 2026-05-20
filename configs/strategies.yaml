@@ -6,12 +6,16 @@ strategies:
     enabled: true
     weight: 1.0
   trend_pullback:
-    enabled: false
+    enabled: true
     weight: 0.7
   mean_reversion:
-    enabled: false
+    enabled: true
     weight: 0.6
   defensive_exit:
     enabled: true
     weight: 1.0
 confidence_threshold: 0.60
+min_alpha: 62.0
+min_preservation: 35.0
+top_opportunities: 10
+top_council: 5
