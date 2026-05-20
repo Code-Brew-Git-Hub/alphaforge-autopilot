@@ -8,6 +8,11 @@ from uuid import uuid4
 
 from alphaforge.brokers.base import BrokerAdapter
 from alphaforge.core.clock import utc_now
+from alphaforge.execution.engine import ExecutionEngine, ExecutionEngineConfig
+from alphaforge.execution.order_tracker import OrderTracker
+from alphaforge.execution.position_manager import PositionManager
+from alphaforge.ops.heartbeat import touch_heartbeat
+from alphaforge.ops.recovery_manager import RecoveryManager
 from alphaforge.core.schemas import (
     AgentStatus,
     CompetitionStage,
@@ -15,6 +20,7 @@ from alphaforge.core.schemas import (
     DecisionTrace,
     FeatureSet,
     MarketRegimeName,
+    MarketSnapshot,
     Opportunity,
     OrderRequest,
     OrderResult,
@@ -65,7 +71,13 @@ class AgentLoop:
     market -> opportunity -> strategy -> portfolio -> risk -> order -> trace -> storage.
     """
 
-    def __init__(self, broker: BrokerAdapter, storage: Storage, config: AgentLoopConfig) -> None:
+    def __init__(
+        self,
+        broker: BrokerAdapter,
+        storage: Storage,
+        config: AgentLoopConfig,
+        execution_config: Optional[ExecutionEngineConfig] = None,
+    ) -> None:
         self.broker = broker
         self.storage = storage
         self.config = config
@@ -84,6 +96,16 @@ class AgentLoop:
         self.rule_guard = CompetitionRuleGuard()
         self.scoring_tracker = ScoringTracker()
         self.cycle_index = 0
+        self.recovery = RecoveryManager(storage)
+        self.order_tracker = OrderTracker(storage)
+        self.execution = ExecutionEngine(
+            broker,
+            self.order_tracker,
+            execution_config or ExecutionEngineConfig(),
+        )
+        self.turnover_state = self.recovery.load_turnover(TurnoverState(target_rub=config.turnover_target_rub))
+        self.cycle_index = self.recovery.load_cycle_index()
+        self.recovery.restore_engine(self.execution)
 
     def run_forever(self) -> None:
         while True:
@@ -95,6 +117,7 @@ class AgentLoop:
     def run_cycle(self) -> DecisionTrace:
         self.cycle_index += 1
         cycle_id = str(uuid4())
+        self.execution.on_cycle_start()
         status = AgentStatus(
             status="RUNNING",
             mode=self.config.mode,
@@ -103,6 +126,13 @@ class AgentLoop:
             last_heartbeat=utc_now(),
         )
         logger.info("Starting agent cycle %s", cycle_id)
+        market_snapshot: Optional[MarketSnapshot] = None
+        opportunities: List[Opportunity] = []
+        council_decisions: List[CouncilDecision] = []
+        portfolio: Optional[PortfolioState] = None
+        risk_report = RiskReport(approved=False, checks={"cycle": "INIT"}, reasons=["cycle not started"])
+        trade_decision = TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="init")
+
         market_snapshot = self.broker.get_market_data(cycle_id)
         features = self._build_features(market_snapshot.candles)
         opportunities = self._rank_opportunities(features)
@@ -125,12 +155,70 @@ class AgentLoop:
         )
         trade_decision.risk_report = risk_report
         order_result: Optional[OrderResult] = None
-        if risk_report.approved and trade_decision.action == TradeAction.BUY and trade_decision.symbol:
-            order = OrderRequest(
-                symbol=trade_decision.symbol,
-                side=OrderSide.BUY,
-                quantity=trade_decision.quantity,
-                reason=trade_decision.reason,
+        try:
+            market_snapshot = self.broker.get_market_data(cycle_id)
+            features = self._build_features(market_snapshot.candles)
+            opportunities = self._rank_opportunities(features)
+            council_decisions = self._vote(opportunities)
+            remote_portfolio = self.broker.get_portfolio()
+            local_snapshot = self.storage.fetch_latest_payload("portfolio_snapshots")
+            local_portfolio = None
+            if local_snapshot:
+                try:
+                    local_portfolio = PortfolioState.model_validate(local_snapshot)
+                except Exception:
+                    local_portfolio = None
+            latest_prices = market_snapshot.latest_prices
+            portfolio = PositionManager.reconcile(
+                remote_portfolio,
+                local_portfolio,
+                latest_prices=latest_prices,
+            )
+            trade_decision, risk_report = self._plan_and_check(
+                portfolio,
+                opportunities,
+                cycle_id,
+                latest_prices,
+            )
+            if risk_report.approved and trade_decision.action == TradeAction.BUY and trade_decision.symbol:
+                order = OrderRequest(
+                    symbol=trade_decision.symbol,
+                    side=OrderSide.BUY,
+                    quantity=trade_decision.quantity,
+                    reason=trade_decision.reason,
+                )
+                order_result = self.execution.submit(order, cycle_id)
+                if order_result.avg_fill_price and order_result.filled_quantity:
+                    notional = order_result.avg_fill_price * order_result.filled_quantity
+                    self.turnover_state = self.turnover_state.model_copy(
+                        update={
+                            "current_rub": self.turnover_state.current_rub + notional,
+                            "progress": min(
+                                1.0,
+                                (self.turnover_state.current_rub + notional)
+                                / max(self.turnover_state.target_rub, 1.0),
+                            ),
+                            "updated_at": utc_now(),
+                        }
+                    )
+        except Exception as exc:
+            logger.exception("Agent cycle failed: %s", exc)
+            status = touch_heartbeat(status, error=str(exc))
+            if portfolio is None:
+                portfolio = PortfolioState(cash=0.0, total_value=0.0, positions=[])
+            if market_snapshot is None:
+                market_snapshot = MarketSnapshot(
+                    cycle_id=cycle_id,
+                    instruments=[],
+                    latest_prices={},
+                    candles={},
+                    source="error",
+                )
+            risk_report = RiskReport(
+                approved=False,
+                checks={"exception": "FAIL"},
+                reasons=[str(exc)],
+                risk_mode=RiskMode.LOCKDOWN,
             )
             order_result = self.broker.place_order(order)
             self.turnover_state = self.turnover_governor.update_from_order(order_result)
@@ -143,6 +231,7 @@ class AgentLoop:
             uses_remote_portfolio_control=False,
             storage_root=str(self.storage.root),
         )
+        rule_check = self._build_rule_check()
         trace = DecisionTrace(
             cycle_id=cycle_id,
             market_snapshot=market_snapshot,
@@ -159,6 +248,12 @@ class AgentLoop:
         )
         self.trace_writer.save(trace)
         self.black_box.record("cycle_completed", trace.model_dump(mode="json"))
+        self.recovery.save(
+            cycle_index=self.cycle_index,
+            turnover=self.turnover_state,
+            engine=self.execution,
+            last_cycle_id=cycle_id,
+        )
         logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
 
@@ -265,31 +360,94 @@ class AgentLoop:
             )
         return decisions
 
+    def _build_rule_check(self) -> RuleCheckResult:
+        storage_ok = self.storage.root.is_dir() and self.storage.checkpoints_dir.is_dir()
+        turnover_ok = self.turnover_state.target_rub > 0
+        checks = {
+            "remote_manual_control": "PASS",
+            "storage_root": "PASS" if storage_ok else "FAIL",
+            "turnover_tracking": "PASS" if turnover_ok else "FAIL",
+        }
+        return RuleCheckResult(
+            compliant=all(v == "PASS" for v in checks.values()),
+            checks=checks,
+        )
+
     def _plan_and_check(
         self,
         portfolio: PortfolioState,
         opportunities: List[Opportunity],
-        council: List[CouncilDecision],
         cycle_id: str,
+        latest_prices: Dict[str, float],
     ) -> tuple[TradeDecision, RiskReport]:
         best = next((o for o in opportunities if o.action_candidate == TradeAction.BUY and not o.blocked), None)
         if best is None:
             risk = RiskReport(approved=False, checks={"opportunity": "NO_TRADE"}, reasons=["No approved opportunity"])
-            return TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="No approved opportunity", risk_report=risk), risk
-        price = next((o for o in opportunities if o.symbol == best.symbol), best).thesis and None
-        # Use market price from opportunity only indirectly; real module will use FeatureSet/Portfolio plan.
-        market_price = 100.0
-        for position in portfolio.positions:
-            if position.symbol == best.symbol and position.market_price > 0:
-                market_price = position.market_price
-        # Try to infer from latest snapshot stored in reasons unavailable; fallback is safe.
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason="No approved opportunity",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
+        if self.execution.safe_mode_remaining_cycles > 0:
+            risk = RiskReport(
+                approved=False,
+                checks={"execution": "SAFE_MODE"},
+                reasons=["execution_safe_mode"],
+                risk_mode=RiskMode.DEFENSE,
+            )
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason="execution_safe_mode",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
+        market_price = PositionManager.resolve_market_price(best.symbol, portfolio, latest_prices)
+        if market_price <= 0:
+            risk = RiskReport(
+                approved=False,
+                checks={"market_price": "FAIL"},
+                reasons=[f"no price for {best.symbol}"],
+                risk_mode=RiskMode.DEFENSE,
+            )
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    symbol=best.symbol,
+                    action=TradeAction.REJECT,
+                    reason=f"no market price for {best.symbol}",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
         position_value = portfolio.total_value * self.config.base_position_fraction
-        quantity = max(1, int(position_value / max(market_price, 1)))
+        quantity = max(1, int(position_value / market_price))
+        max_qty_by_position = max(
+            1,
+            int((portfolio.total_value * self.config.max_position_size) / market_price),
+        )
+        quantity = min(quantity, max_qty_by_position)
+
         estimated_cost = quantity * market_price
+        new_position_weight = estimated_cost / portfolio.total_value if portfolio.total_value > 0 else 1.0
+        exposure_after = PositionManager.exposure_fraction(portfolio) + new_position_weight
+
         checks = {
             "cash": "PASS" if estimated_cost <= portfolio.cash else "FAIL",
             "risk_reward": "PASS" if best.risk_reward >= self.config.min_reward_risk else "FAIL",
             "blocked": "PASS" if not best.blocked else "FAIL",
+            "market_price": "PASS",
+            "position_size": "PASS" if new_position_weight <= self.config.max_position_size else "FAIL",
+            "total_exposure": "PASS" if exposure_after <= self.config.max_total_exposure else "FAIL",
         }
         approved = all(value == "PASS" for value in checks.values())
         reasons = [] if approved else [f"{key}={value}" for key, value in checks.items() if value != "PASS"]
@@ -298,7 +456,7 @@ class AgentLoop:
             risk_score=25 if approved else 75,
             checks=checks,
             reasons=reasons,
-            risk_mode=RiskMode.NORMAL,
+            risk_mode=RiskMode.NORMAL if approved else RiskMode.DEFENSE,
         )
         action = TradeAction.BUY if approved else TradeAction.REJECT
         decision = TradeDecision(
