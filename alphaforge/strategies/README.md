@@ -14,7 +14,7 @@
 | `defensive_exit.py` | Defensive Exit (portfolio-aware) |
 | `council.py` | Strategy Council |
 | `arena.py` / `strategy_arena.py` | Strategy Arena |
-| `quarantine.py` / `strategy_quarantine.py` | Strategy Quarantine |
+| `quarantine.py` | Strategy Quarantine |
 | `health.py` | Strategy Health Score |
 | `confidence.py` | Confidence calibration |
 
