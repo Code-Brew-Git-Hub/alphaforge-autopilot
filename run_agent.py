@@ -121,11 +121,15 @@ def main() -> None:
         safe_mode_threshold=int(app_cfg.get("execution_safe_mode_threshold", 5)),
         safe_mode_cooldown_cycles=int(app_cfg.get("execution_safe_mode_cooldown_cycles", 3)),
     )
+    llm_router = AgentLoop.build_llm_router_from_configs(configs)
+    if llm_router.enabled:
+        _log.info("LLM enabled provider=%s model=%s", llm_router.provider, llm_router.polza.config.model)
     agent = AgentLoop(
         broker=broker,
         storage=storage,
         config=config,
         execution_config=execution_config,
+        llm_router=llm_router,
     )
 
     def _graceful_shutdown(signum: int, _frame: object) -> None:

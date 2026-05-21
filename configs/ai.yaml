@@ -1,6 +1,10 @@
 enabled: false
 provider: polza
+base_url: https://polza.ai/api/v1
+model: meta-llama/llama-3.3-70b
+openrouter_model: meta-llama/llama-3.3-70b
 timeout_seconds: 8
+estimated_cost_rub: 1
 fallback_enabled: true
 budget_limit_rub: 6000
 allowed_commercial_license_required: true

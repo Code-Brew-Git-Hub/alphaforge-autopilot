@@ -45,6 +45,10 @@ from alphaforge.core.schemas import RiskConstitution
 from alphaforge.memory.decision_trace import DecisionTraceWriter
 from alphaforge.memory.storage import Storage
 from alphaforge.memory.trade_black_box import TradeBlackBox
+from alphaforge.ai.analyst import AIAnalyst
+from alphaforge.ai.provider_router import LLMProviderRouter
+from alphaforge.ai.settings import build_llm_router
+from alphaforge.compliance.ai_audit_log import AIAuditLog
 from alphaforge.portfolio.brain import PortfolioBrain
 from alphaforge.risk.firewall import RiskFirewall
 
@@ -78,6 +82,7 @@ class AgentLoop:
         storage: Storage,
         config: AgentLoopConfig,
         execution_config: Optional[ExecutionEngineConfig] = None,
+        llm_router: Optional[LLMProviderRouter] = None,
     ) -> None:
         self.broker = broker
         self.storage = storage
@@ -108,6 +113,9 @@ class AgentLoop:
         self.turnover_governor.state = self.turnover_state
         self.cycle_index = self.recovery.load_cycle_index()
         self.recovery.restore_engine(self.execution)
+        self.llm_router = llm_router or LLMProviderRouter(enabled=False)
+        self.ai_analyst = AIAnalyst(router=self.llm_router)
+        self.ai_audit = AIAuditLog(storage)
 
     def run_forever(self) -> None:
         while True:
@@ -229,6 +237,7 @@ class AgentLoop:
             rule_check=rule_check,
             agent_status=status,
         )
+        trace = self._attach_llm_explanation(trace)
         self.trace_writer.save(trace)
         self.black_box.record("cycle_completed", trace.model_dump(mode="json"))
         self.recovery.save(
@@ -239,6 +248,21 @@ class AgentLoop:
         )
         logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
+
+    def _attach_llm_explanation(self, trace: DecisionTrace) -> DecisionTrace:
+        if not self.llm_router.enabled:
+            return trace
+        try:
+            llm_result = self.ai_analyst.explain_decision(trace)
+            self.ai_audit.record(llm_result, prompt_summary="decision_explanation")
+            return trace.model_copy(update={"llm_result": llm_result})
+        except Exception as exc:  # noqa: BLE001 - LLM must not break trading loop.
+            logger.warning("LLM explanation failed: %s", exc)
+            return trace
+
+    @classmethod
+    def build_llm_router_from_configs(cls, configs: dict) -> LLMProviderRouter:
+        return build_llm_router(configs=configs)
 
     def _apply_fill_to_turnover(self, order_result: OrderResult) -> None:
         if order_result.status not in {OrderStatus.FILLED, OrderStatus.PARTIALLY_FILLED}:

@@ -12,9 +12,16 @@ from alphaforge.core.schemas import LLMResult
 @dataclass
 class PolzaClientConfig:
     api_key_env: str = "POLZA_API_KEY"
-    base_url: str = "https://api.polza.ai"
-    model: str = "open-source-model"
+    base_url: str = "https://polza.ai/api/v1"
+    model: str = "openai/gpt-4o-mini"
     timeout_seconds: float = 8.0
+
+
+def chat_completions_url(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    if base.endswith("/v1"):
+        return f"{base}/chat/completions"
+    return f"{base}/v1/chat/completions"
 
 
 class PolzaClient:
@@ -26,10 +33,9 @@ class PolzaClient:
         if not self.api_key:
             return LLMResult(provider="polza", model=self.config.model, task_type=task_type, success=False, error="Missing POLZA_API_KEY")
         try:
-            # API endpoint is intentionally isolated here; adjust after final Polza docs are confirmed.
             with httpx.Client(timeout=self.config.timeout_seconds) as client:
                 response = client.post(
-                    f"{self.config.base_url.rstrip('/')}/v1/chat/completions",
+                    chat_completions_url(self.config.base_url),
                     headers={"Authorization": f"Bearer {self.api_key}"},
                     json={"model": self.config.model, "messages": [{"role": "user", "content": prompt}]},
                 )
