@@ -18,6 +18,7 @@ from alphaforge.core.schemas import (
     CompetitionStage,
     CouncilDecision,
     DecisionTrace,
+    LLMResult,
     FeatureSet,
     MarketRegimeName,
     MarketSnapshot,
@@ -48,7 +49,8 @@ from alphaforge.memory.storage import Storage
 from alphaforge.memory.trade_black_box import TradeBlackBox
 from alphaforge.ai.analyst import AIAnalyst
 from alphaforge.ai.provider_router import LLMProviderRouter
-from alphaforge.ai.settings import build_llm_router
+from alphaforge.ai.settings import build_llm_router, resolve_ai_settings
+from alphaforge.ai.trading_advisor import LLMTradingAdvisor
 from alphaforge.compliance.ai_audit_log import AIAuditLog
 from alphaforge.portfolio.brain import PortfolioBrain
 from alphaforge.portfolio.drawdown_tracker import DrawdownTracker
@@ -121,10 +123,13 @@ class AgentLoop:
         self.turnover_governor.state = self.turnover_state
         self.cycle_index = self.recovery.load_cycle_index()
         self.recovery.restore_engine(self.execution)
-        self.llm_router = llm_router or LLMProviderRouter(enabled=False)
+        configs = configs or {}
+        ai_settings = resolve_ai_settings(configs)
+        self.llm_controls_trading = ai_settings.controls_trading
+        self.llm_router = llm_router or build_llm_router(settings=ai_settings, configs=configs)
+        self.trading_advisor = LLMTradingAdvisor(self.llm_router)
         self.ai_analyst = AIAnalyst(router=self.llm_router)
         self.ai_audit = AIAuditLog(storage)
-        configs = configs or {}
         bus_dir = str(storage.root / "bus")
         self.role2_pipeline = Role2Pipeline(configs, bus_dir=bus_dir) if configs.get("universe") else None
 
@@ -155,6 +160,7 @@ class AgentLoop:
         risk_report = RiskReport(approved=False, checks={"cycle": "INIT"}, reasons=["cycle not started"])
         trade_decision = TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="init")
         order_result: Optional[OrderResult] = None
+        trading_llm: Optional[LLMResult] = None
 
         try:
             market_snapshot = self.broker.get_market_data(cycle_id)
@@ -181,10 +187,11 @@ class AgentLoop:
                 portfolio,
                 cycle_id,
             )
-            trade_decision, risk_report = self._decide_trade(
+            trade_decision, risk_report, trading_llm = self._decide_trade(
                 cycle_id=cycle_id,
                 portfolio=portfolio,
                 opportunities=opportunities,
+                council_decisions=council_decisions,
                 latest_prices=latest_prices,
             )
             if risk_report.approved and trade_decision.symbol and trade_decision.quantity > 0:
@@ -252,6 +259,7 @@ class AgentLoop:
             scoring_state=scoring,
             rule_check=rule_check,
             agent_status=status,
+            llm_result=trading_llm,
         )
         trace = self._attach_llm_explanation(trace)
         self.trace_writer.save(trace)
@@ -268,7 +276,9 @@ class AgentLoop:
         return trace
 
     def _attach_llm_explanation(self, trace: DecisionTrace) -> DecisionTrace:
-        if not self.llm_router.enabled:
+        if trace.llm_result is not None or not self.llm_router.enabled:
+            return trace
+        if self.llm_controls_trading:
             return trace
         try:
             llm_result = self.ai_analyst.explain_decision(trace)
@@ -306,14 +316,26 @@ class AgentLoop:
         compliant = base.compliant and storage_ok
         return RuleCheckResult(compliant=compliant, checks=checks, violations=violations)
 
+    def _allowed_symbols(
+        self,
+        opportunities: List[Opportunity],
+        latest_prices: Dict[str, float],
+    ) -> List[str]:
+        if self.role2_pipeline is not None:
+            return sorted(self.role2_pipeline._scanner.allowed_symbols)
+        symbols = {o.symbol for o in opportunities}
+        symbols.update(latest_prices.keys())
+        return sorted(symbols)
+
     def _decide_trade(
         self,
         *,
         cycle_id: str,
         portfolio: PortfolioState,
         opportunities: List[Opportunity],
+        council_decisions: List[CouncilDecision],
         latest_prices: Dict[str, float],
-    ) -> tuple[TradeDecision, RiskReport]:
+    ) -> tuple[TradeDecision, RiskReport, Optional[LLMResult]]:
         if self.execution.safe_mode_remaining_cycles > 0:
             risk = RiskReport(
                 approved=False,
@@ -329,6 +351,7 @@ class AgentLoop:
                     risk_report=risk,
                 ),
                 risk,
+                None,
             )
 
         heat = self.portfolio_brain.heat_meter.calculate(portfolio, daily_drawdown=self._daily_drawdown)
@@ -349,7 +372,91 @@ class AgentLoop:
             max_position_size=self.config.max_position_size,
             risk_mode=effective_risk,
         )
+        buy_hint = self.portfolio_brain.to_trade_decision(plan, latest_prices)
+        algorithm_hint = {
+            "risk_mode": str(effective_risk),
+            "selected_symbol": plan.selected_symbol,
+            "notes": plan.notes[:6],
+            "portfolio_brain_buy": (
+                {
+                    "symbol": buy_hint.symbol,
+                    "action": str(buy_hint.action),
+                    "quantity": buy_hint.quantity,
+                    "reason": buy_hint.reason,
+                }
+                if buy_hint.action in {TradeAction.BUY, TradeAction.ADD} and buy_hint.symbol
+                else None
+            ),
+            "reduce_symbols": [
+                a.symbol for a in plan.actions if a.quantity_delta < 0 and a.action in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE}
+            ],
+        }
 
+        if self.llm_router.enabled and self.llm_controls_trading:
+            llm_decision, llm_result = self.trading_advisor.decide(
+                cycle_id=cycle_id,
+                portfolio=portfolio,
+                opportunities=opportunities,
+                council_decisions=council_decisions,
+                latest_prices=latest_prices,
+                allowed_symbols=self._allowed_symbols(opportunities, latest_prices),
+                risk_mode=effective_risk,
+                daily_drawdown=self._daily_drawdown,
+                portfolio_heat=heat.heat_score,
+                turnover_state=self.turnover_state,
+                algorithm_hint=algorithm_hint,
+            )
+            self.ai_audit.record(llm_result, prompt_summary="trading_decision")
+            if llm_decision is not None:
+                if llm_decision.action in {TradeAction.HOLD, TradeAction.REJECT}:
+                    risk = RiskReport(
+                        approved=False,
+                        checks={"llm": "HOLD"},
+                        reasons=[llm_decision.reason or "LLM hold"],
+                        risk_mode=effective_risk,
+                    )
+                    llm_decision = llm_decision.model_copy(update={"risk_report": risk})
+                    return llm_decision, risk, llm_result
+                selected_opp = next((o for o in opportunities if o.symbol == llm_decision.symbol), None)
+                risk = self.risk_firewall.validate(
+                    decision=llm_decision,
+                    portfolio=portfolio,
+                    opportunity=selected_opp,
+                    daily_drawdown=self._daily_drawdown,
+                    turnover_state=self.turnover_state,
+                )
+                llm_decision = llm_decision.model_copy(update={"risk_report": risk})
+                if not risk.approved:
+                    veto = TradeDecision(
+                        cycle_id=cycle_id,
+                        action=TradeAction.HOLD,
+                        symbol=llm_decision.symbol,
+                        reason=f"Risk veto after LLM: {'; '.join(risk.reasons)}",
+                        risk_report=risk,
+                    )
+                    return veto, risk, llm_result
+                return llm_decision, risk, llm_result
+            logger.warning("LLM trading decision unavailable, using algorithmic fallback")
+
+        return (*self._decide_trade_algorithmic(
+            cycle_id=cycle_id,
+            portfolio=portfolio,
+            opportunities=opportunities,
+            latest_prices=latest_prices,
+            plan=plan,
+            effective_risk=effective_risk,
+        ), None)
+
+    def _decide_trade_algorithmic(
+        self,
+        *,
+        cycle_id: str,
+        portfolio: PortfolioState,
+        opportunities: List[Opportunity],
+        latest_prices: Dict[str, float],
+        plan,
+        effective_risk: RiskMode,
+    ) -> tuple[TradeDecision, RiskReport]:
         for action in plan.actions:
             if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE}:
                 continue

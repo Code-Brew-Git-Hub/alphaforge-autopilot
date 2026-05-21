@@ -123,7 +123,15 @@ def main() -> None:
     )
     llm_router = AgentLoop.build_llm_router_from_configs(configs)
     if llm_router.enabled:
-        _log.info("LLM enabled provider=%s model=%s", llm_router.provider, llm_router.polza.config.model)
+        from alphaforge.ai.settings import resolve_ai_settings
+
+        ai = resolve_ai_settings(configs)
+        _log.info(
+            "LLM enabled provider=%s model=%s controls_trading=%s",
+            llm_router.provider,
+            llm_router.polza.config.model,
+            ai.controls_trading,
+        )
     agent = AgentLoop(
         broker=broker,
         storage=storage,

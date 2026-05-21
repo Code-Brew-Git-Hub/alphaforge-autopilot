@@ -1,16 +1,19 @@
 # AI
 
-Зона роли 3. Здесь LLM-слой: provider router, Polza/OpenRouter client, budget guard, prompt templates, JSON validator, fallback, reflection и mistake detector.
+LLM-слой: provider router, Polza/OpenRouter, budget guard, промпты, JSON validator, fallback.
 
-## Главные правила
+## Торговое решение
 
-- LLM не торгует напрямую.
-- LLM не считает position size и не обходит Risk Firewall.
-- Если LLM недоступна — deterministic fallback, агент продолжает работу.
+При `LLM_ENABLED=true` и `controls_trading: true` (по умолчанию) каждый цикл:
 
-## Как работать с этой папкой
+1. Алгоритмы (Role2, council, Portfolio Brain) собирают контекст в JSON (`context_builder.py`).
+2. `LLMTradingAdvisor` запрашивает у модели `action` / `symbol` / `quantity` / `reason`.
+3. `RiskFirewall` обязательно проверяет решение; при отказе — HOLD.
+4. При ошибке LLM или парсинга — детерминированный fallback (`_decide_trade_algorithmic`).
 
-- Не менять `core/schemas.py` без согласования.
-- Не ломать `python run_agent.py --mode mock --cycles 1 --interval 0`.
-- Все важные решения/состояния должны попадать в Decision Trace, logs, API или dashboard.
-- Делать простую рабочую реализацию лучше, чем красивую, но оторванную от pipeline.
+Пост-фактум `AIAnalyst.explain_decision` вызывается только если LLM не управляет торговлей (`controls_trading: false`).
+
+## Правила
+
+- LLM не обходит Risk Firewall и лимиты ArenaGo.
+- Если LLM недоступна — агент продолжает на алгоритмах.

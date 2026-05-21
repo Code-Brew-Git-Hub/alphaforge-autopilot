@@ -9,6 +9,26 @@ def decision_explanation_prompt(decision_payload: dict) -> str:
     )
 
 
+def trading_decision_prompt(context: dict) -> str:
+    return (
+        "Ты главный торговый агент AlphaForge на MOEX (ArenaGo). "
+        "Алгоритмы уже посчитали возможности, council, риск и портфель — ниже JSON.\n"
+        "Твоя задача: выбрать ОДНО действие на этот цикл.\n\n"
+        "Правила:\n"
+        "- Ответь ТОЛЬКО валидным JSON без markdown.\n"
+        "- action: один из BUY, SELL, REDUCE, CLOSE, HOLD.\n"
+        "- symbol: тикер из allowed_symbols или null для HOLD.\n"
+        "- quantity: целое число лотов/штук (>0 для BUY/SELL/REDUCE/CLOSE).\n"
+        "- reason: кратко по-русски, почему это решение.\n"
+        "- confidence: 0..1.\n"
+        "- Не выходи за allowed_symbols. Учитывай cash, blocked opportunities, risk_mode.\n"
+        "- При сомнении или LOCKDOWN — HOLD.\n\n"
+        "Формат ответа:\n"
+        '{"action":"HOLD","symbol":null,"quantity":0,"reason":"...","confidence":0.5}\n\n'
+        f"Контекст:\n{context}"
+    )
+
+
 def post_trade_review_prompt(trade_payload: dict) -> str:
     return (
         "Сделай краткий post-trade review на русском. "
