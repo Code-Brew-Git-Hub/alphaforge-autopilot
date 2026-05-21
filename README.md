@@ -57,9 +57,13 @@ python run_agent.py --mode paper
 python run_agent.py --mode sandbox   # нужен SANDBOX_API_KEY
 # Режим без --mode: приоритет ALPHAFORGE_MODE → app.yaml mode → mock
 python run_paper.py
-python run_backtest.py
+python -m role2_market --universe SBER GAZP --print
 python scripts/smoke_test.py
 ```
+
+## MOEX ALGOPACK (рыночные данные)
+
+Для Role 2 можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `.env` как `ALGOPACK_API_KEY`, затем `python -m role2_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
 
 ## Быстрый старт локально
 

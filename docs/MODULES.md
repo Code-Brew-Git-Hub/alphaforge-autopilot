@@ -12,7 +12,6 @@
 | `clock.py` | UTC timestamps |
 | `errors.py` | `BrokerError` и др. |
 | `logger.py` | Настройка logging |
-| `event_bus.py` | Заготовка шины событий |
 
 ## `alphaforge/brokers/`
 
@@ -76,8 +75,8 @@
 |--------|----------|
 | `run_agent.py` | Главный автономный агент |
 | `run_paper.py` | Paper-сессия |
-| `run_backtest.py` | Backtest |
 | `run_dashboard.py` | Streamlit |
+| `role2_market` (CLI) | ALGOPACK / ISS bus (`python -m role2_market`) |
 | `scripts/smoke_test.py` | Быстрая проверка окружения |
 
 ## Связь с ArenaGo

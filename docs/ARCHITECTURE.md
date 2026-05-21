@@ -129,7 +129,7 @@ ArenaGo HTTP **только** в `alphaforge/brokers/arenago.py`. См. [API-Met
 | mock | `python run_agent.py --mode mock` | MockBroker |
 | paper | `python run_agent.py --mode paper` | PaperBroker |
 | sandbox | `python run_agent.py --mode sandbox` | ArenaGoBroker |
-| backtest | `python run_backtest.py` | (отдельный entry) |
+| role2 bus | `python -m role2_market --print` | ISS / ALGOPACK (без торговли) |
 
 Переменные: `.env` → `SANDBOX_API_KEY` для sandbox.
 

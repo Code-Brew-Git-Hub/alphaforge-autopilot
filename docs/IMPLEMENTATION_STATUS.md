@@ -18,7 +18,7 @@
 | API/Dashboard не вызывают trading core | ✅ | `alphaforge/api/main.py` — только чтение SQLite |
 | Decision Trace на каждый цикл | ✅ | `DecisionTraceWriter`, JSONL + таблицы |
 | Восстановление после рестарта | ⚠️ | `RecoveryManager` + `state_checkpoints/trading_core_state.json` — turnover, cycle_index, safe mode execution |
-| Оборот > 10 млн ₽ без накрутки | ❌ | есть учёт `TurnoverState` в цикле; **нет** `competition/turnover_governor.py` |
+| Оборот > 10 млн ₽ без накрутки | ⚠️ | `TurnoverGovernor` + `WashTradeTracker`; эвристика wash в trace |
 | LLM вне критического пути | ✅ | LLM не вызывается в `AgentLoop` |
 | Fallback при сбоях | ⚠️ | исключения в цикле → HOLD + LOCKDOWN; execution safe mode после серии ошибок |
 | pytest-тесты | ✅ | 6 тестов, `tests/test_arenago_broker.py`, `test_recovery_checkpoint.py`, `test_smoke.py` |
@@ -43,7 +43,7 @@ ArenaGo → universe → features → regimes → opportunities → thesis → c
 | Strategy council | ⚠️ | `AgentLoop._vote` |
 | Portfolio brain | ❌ | нет `portfolio/brain.py` |
 | Risk firewall | ⚠️ | упрощённые checks в `_plan_and_check` |
-| Turnover governor | ❌ | модуль не создан |
+| Turnover governor | ⚠️ | `competition/turnover_governor.py` + wash tracker |
 | Execution engine | ✅ | `execution/engine.py`, tracker, partial fills, order quality |
 | Position manager | ✅ | `execution/position_manager.py` reconcile |
 | Decision trace | ✅ | `memory/decision_trace.py` |
@@ -88,7 +88,7 @@ ArenaGo → universe → features → regimes → opportunities → thesis → c
 1. **`max_position_size` / `max_total_exposure`** загружаются в `AgentLoopConfig`, но **не используются** в `_plan_and_check` (только cash + risk_reward + blocked).
 2. **Цена для sizing:** если нет позиции по символу, используется fallback `100.0` вместо `market_snapshot.latest_prices` — завышает/занижает quantity.
 3. Только **BUY**, нет SELL / ребалансировки.
-4. **`RuleCheckResult`** всегда `compliant=True` — заглушка, не проверяет stage/rules.
+4. **`RuleCheckResult`** — `RuleComplianceService` (stage, storage, licenses, turnover); wash — WARN в checks.
 5. Нет вызова отдельных модулей `risk/`, `competition/`, `strategies/` — логика inline (допустимо для MVP, не для финала).
 
 ### `alphaforge/memory/*` — ✅
@@ -132,7 +132,7 @@ python run_agent.py --mode sandbox --cycles 1   # нужен SANDBOX_API_KEY
 
 ## Приоритетный backlog (по промпту)
 
-1. **`competition/turnover_governor.py`** — целевой оборот, анти-wash, связка с `TurnoverState`.
+1. Усилить анти-wash (persist tracker, связка с risk firewall).
 2. Вынести feature/opportunity/council из `AgentLoop` в `market/`, `opportunities/`, `strategies/`.
 3. **`risk/firewall.py`** — применить `risk_constitution.yaml` (position size, exposure, drawdown).
 4. Исправить pricing в `_plan_and_check` через `latest_prices`.

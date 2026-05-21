@@ -1,6 +1,6 @@
 # Rule Compliance
 
-Правила соревнования и как они отражены в коде (на момент MVP).
+Правила соревнования и как они отражены в коде.
 
 ## 1. Автономная торговля
 
@@ -8,7 +8,7 @@
 
 **Реализация:** `run_agent.py` → `AgentLoop.run_forever()` → `ExecutionEngine.submit()` → `ArenaGoBroker.place_order()`.
 
-**Пробел:** логика решений пока упрощённый scaffold; для финала нужны полноценные `risk/`, `strategies/`, `competition/turnover_governor.py`.
+**Реализация:** `AgentLoop` вызывает `alphaforge/role2_pipeline.py` каждый цикл; legacy scoring — только fallback при ошибке.
 
 ## 2. Запрет удалённого управления на автономном этапе
 
@@ -17,9 +17,7 @@
 **Реализация:**
 
 - FastAPI и Streamlit — **read-only** (нет endpoints на `place_order`).
-- `RuleCheckResult` в trace помечает `remote_manual_control: PASS` (пока статическая заглушка).
-
-**TODO:** `compliance/` — реальная проверка stage из `competition.yaml` (`remote_manual_control_allowed_stage_2: false`).
+- `RuleComplianceService` + `CompetitionRuleGuard` проверяют stage и `remote_manual_control_allowed_stage_2: false`.
 
 ## 3. Хранение в `/data`
 
@@ -36,8 +34,8 @@
 **Реализация:**
 
 - Цель: `competition.yaml` → `turnover_target_rub: 10000000`.
-- Учёт: `TurnoverState` в `AgentLoop` (notional по fill).
-- **Не реализовано:** `turnover_governor` — лимиты частоты, анти round-trip wash, связка с alpha/risk.
+- Учёт: `TurnoverGovernor` + `TurnoverState` в `AgentLoop`.
+- Анти-wash: `WashTradeTracker` + `artificial_turnover_warning` в `DecisionTrace.rule_check`.
 
 ## 5. Dockerfile
 
@@ -49,13 +47,13 @@
 
 **Правило:** только технологии с коммерчески допустимой лицензией.
 
-**Реализация:** см. [MODEL_LICENSES.md](MODEL_LICENSES.md). LLM-провайдер — опциональный слой, не в critical path.
+**Реализация:** `ModelComplianceChecker` в `RuleComplianceService`. См. [MODEL_LICENSES.md](MODEL_LICENSES.md).
 
 ## 7. LLM не в критическом пути
 
 **Правило:** при падении LLM агент работает детерминированно.
 
-**Реализация:** `AgentLoop` не вызывает LLM. Поле `llm_result` в `DecisionTrace` зарезервировано.
+**Реализация:** `AgentLoop` не требует LLM для заявок; `AIAnalyst` только для пояснений в trace.
 
 ## 8. Воспроизводимость
 
@@ -67,12 +65,21 @@
 
 **Правило:** только тикеры из списка организаторов.
 
-**Реализация:** `configs/universe.yaml`; `ArenaGoBroker` отклоняет символы вне списка instruments.
+**Реализация:** `configs/universe.yaml`; `ArenaGoBroker` отклоняет символы вне списка; `role2_market/universe.py` — тот же список.
+
+## 10. ALGOPACK (рекомендация)
+
+**Реализация:** `role2_market` с `AlgopackClient`, см. [ALGOPACK.md](ALGOPACK.md).
 
 ## Чеклист перед stage 2
 
-- [ ] `turnover_governor` реализован и покрыт тестами
-- [ ] Risk constitution применяется (не только в YAML)
+- [x] `turnover_governor` реализован и покрыт тестами
+- [x] `RuleComplianceService` в trace
+- [x] Wash-trade эвристика в trace
+- [x] Role2 pipeline в AgentLoop
+- [x] Drawdown + wash tracker в checkpoint
 - [ ] Sandbox прогон ≥ N циклов без падения процесса
 - [ ] Checkpoint проверен после `docker restart`
 - [ ] Dashboard показывает trace последних циклов
+
+Сводная таблица: [HACKATHON_COMPLIANCE.md](HACKATHON_COMPLIANCE.md).
