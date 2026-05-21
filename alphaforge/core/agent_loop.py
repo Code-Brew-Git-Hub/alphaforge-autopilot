@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from alphaforge.brokers.base import BrokerAdapter
@@ -37,10 +37,11 @@ from alphaforge.core.schemas import (
     TradeThesis,
     TurnoverState,
 )
-from alphaforge.competition.rule_guard import CompetitionRuleGuard
 from alphaforge.competition.scoring_tracker import ScoringTracker
 from alphaforge.competition.stage_manager import CompetitionStageManager
 from alphaforge.competition.turnover_governor import TurnoverGovernor
+from alphaforge.competition.wash_trade_tracker import WashTradeTracker
+from alphaforge.compliance.rule_compliance import RuleComplianceService
 from alphaforge.core.schemas import RiskConstitution
 from alphaforge.memory.decision_trace import DecisionTraceWriter
 from alphaforge.memory.storage import Storage
@@ -50,6 +51,8 @@ from alphaforge.ai.provider_router import LLMProviderRouter
 from alphaforge.ai.settings import build_llm_router
 from alphaforge.compliance.ai_audit_log import AIAuditLog
 from alphaforge.portfolio.brain import PortfolioBrain
+from alphaforge.portfolio.drawdown_tracker import DrawdownTracker
+from alphaforge.role2_pipeline import Role2Pipeline
 from alphaforge.risk.firewall import RiskFirewall
 
 logger = logging.getLogger(__name__)
@@ -81,6 +84,7 @@ class AgentLoop:
         broker: BrokerAdapter,
         storage: Storage,
         config: AgentLoopConfig,
+        configs: Dict[str, Dict[str, Any]] | None = None,
         execution_config: Optional[ExecutionEngineConfig] = None,
         llm_router: Optional[LLMProviderRouter] = None,
     ) -> None:
@@ -99,10 +103,14 @@ class AgentLoop:
         )
         self.risk_firewall = RiskFirewall(self.risk_constitution)
         self.stage_manager = CompetitionStageManager(config.stage)
-        self.rule_guard = CompetitionRuleGuard()
+        self.rule_compliance = RuleComplianceService()
         self.scoring_tracker = ScoringTracker()
         self.cycle_index = 0
         self.recovery = RecoveryManager(storage)
+        self.drawdown_tracker = self.recovery.load_drawdown()
+        self.wash_tracker = self.recovery.load_wash_tracker()
+        self._daily_drawdown = 0.0
+        self._total_drawdown = 0.0
         self.order_tracker = OrderTracker(storage)
         self.execution = ExecutionEngine(
             broker,
@@ -116,6 +124,9 @@ class AgentLoop:
         self.llm_router = llm_router or LLMProviderRouter(enabled=False)
         self.ai_analyst = AIAnalyst(router=self.llm_router)
         self.ai_audit = AIAuditLog(storage)
+        configs = configs or {}
+        bus_dir = str(storage.root / "bus")
+        self.role2_pipeline = Role2Pipeline(configs, bus_dir=bus_dir) if configs.get("universe") else None
 
     def run_forever(self) -> None:
         while True:
@@ -147,9 +158,6 @@ class AgentLoop:
 
         try:
             market_snapshot = self.broker.get_market_data(cycle_id)
-            features = self._build_features(market_snapshot.candles)
-            opportunities = self._rank_opportunities(features)
-            council_decisions = self._vote(opportunities)
             remote_portfolio = self.broker.get_portfolio()
             local_snapshot = self.storage.fetch_latest_payload("portfolio_snapshots")
             local_portfolio = None
@@ -163,6 +171,15 @@ class AgentLoop:
                 remote_portfolio,
                 local_portfolio,
                 latest_prices=latest_prices,
+            )
+            self._daily_drawdown, self._total_drawdown = self.drawdown_tracker.update(
+                portfolio.total_value,
+                as_of=utc_now(),
+            )
+            opportunities, council_decisions = self._run_role2_analysis(
+                market_snapshot,
+                portfolio,
+                cycle_id,
             )
             trade_decision, risk_report = self._decide_trade(
                 cycle_id=cycle_id,
@@ -215,12 +232,11 @@ class AgentLoop:
 
         scoring = self.scoring_tracker.estimate(portfolio)
         policy = self.stage_manager.policy()
-        rule_check = self.rule_guard.check(
+        rule_check = self.rule_compliance.check_all(
             policy=policy,
-            turnover_state=self.turnover_state,
-            commercial_licenses_ok=True,
-            uses_remote_portfolio_control=False,
+            turnover=self.turnover_state,
             storage_root=str(self.storage.root),
+            uses_remote_portfolio_control=False,
         )
         rule_check = self._merge_rule_check(rule_check)
         trace = DecisionTrace(
@@ -245,6 +261,8 @@ class AgentLoop:
             turnover=self.turnover_state,
             engine=self.execution,
             last_cycle_id=cycle_id,
+            drawdown=self.drawdown_tracker,
+            wash_tracker=self.wash_tracker,
         )
         logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
@@ -271,14 +289,20 @@ class AgentLoop:
             return
         self.turnover_governor.state = self.turnover_state
         self.turnover_state = self.turnover_governor.update_from_order(order_result)
+        self.wash_tracker.record(order_result)
 
     def _merge_rule_check(self, base: RuleCheckResult) -> RuleCheckResult:
         storage_ok = self.storage.root.is_dir() and self.storage.checkpoints_dir.is_dir()
         checks = dict(base.checks)
         checks["storage_layout"] = "PASS" if storage_ok else "FAIL"
+        round_trips, avg_hold = self.wash_tracker.round_trip_stats()
+        wash_warn, wash_msg = self.turnover_governor.artificial_turnover_warning(round_trips, avg_hold)
+        checks["artificial_turnover"] = "WARN" if wash_warn else "PASS"
         violations = list(base.violations)
         if not storage_ok:
             violations.append("storage directories missing")
+        if wash_warn:
+            checks["artificial_turnover_detail"] = wash_msg
         compliant = base.compliant and storage_ok
         return RuleCheckResult(compliant=compliant, checks=checks, violations=violations)
 
@@ -307,11 +331,11 @@ class AgentLoop:
                 risk,
             )
 
-        heat = self.portfolio_brain.heat_meter.calculate(portfolio)
+        heat = self.portfolio_brain.heat_meter.calculate(portfolio, daily_drawdown=self._daily_drawdown)
         hint_mode, _ = self.turnover_governor.mode_hint(
-            days_left=14.0,
+            days_left=self.stage_manager.days_left(),
             portfolio_heat=heat.heat_score,
-            daily_drawdown=0.0,
+            daily_drawdown=self._daily_drawdown,
         )
         effective_risk = heat.mode
         if heat.mode not in {RiskMode.LOCKDOWN, RiskMode.DEFENSE} and hint_mode == RiskMode.OPPORTUNITY:
@@ -352,6 +376,7 @@ class AgentLoop:
                 decision=td,
                 portfolio=portfolio,
                 opportunity=opp,
+                daily_drawdown=self._daily_drawdown,
                 turnover_state=self.turnover_state,
             )
             td.risk_report = risk
@@ -364,12 +389,34 @@ class AgentLoop:
                 decision=buy_td,
                 portfolio=portfolio,
                 opportunity=selected_opp,
+                daily_drawdown=self._daily_drawdown,
                 turnover_state=self.turnover_state,
             )
             buy_td.risk_report = risk
             return buy_td, risk
 
         return self._plan_and_check(portfolio, opportunities, cycle_id, latest_prices)
+
+    def _run_role2_analysis(
+        self,
+        market_snapshot: MarketSnapshot,
+        portfolio: PortfolioState,
+        cycle_id: str,
+    ) -> tuple[List[Opportunity], List[CouncilDecision]]:
+        if self.role2_pipeline is not None:
+            try:
+                result = self.role2_pipeline.process(
+                    market_snapshot,
+                    portfolio,
+                    cycle_id=cycle_id,
+                    export_bus=True,
+                )
+                return result.opportunities, result.council_decisions
+            except Exception as exc:
+                logger.warning("Role2 pipeline failed, using legacy scoring: %s", exc)
+        features = self._build_features(market_snapshot.candles)
+        opportunities = self._rank_opportunities(features)
+        return opportunities, self._vote(opportunities)
 
     def _build_features(self, candles_by_symbol: Dict[str, list]) -> List[FeatureSet]:
         features: List[FeatureSet] = []

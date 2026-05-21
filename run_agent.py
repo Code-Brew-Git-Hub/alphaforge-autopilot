@@ -128,6 +128,7 @@ def main() -> None:
         broker=broker,
         storage=storage,
         config=config,
+        configs=configs,
         execution_config=execution_config,
         llm_router=llm_router,
     )

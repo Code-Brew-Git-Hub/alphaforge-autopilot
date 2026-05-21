@@ -16,11 +16,13 @@ def _utc_iso() -> str:
 
 
 class TradingCoreCheckpoint(BaseModel):
-    version: int = 1
+    version: int = 2
     saved_at: str = Field(default_factory=_utc_iso)
     cycle_index: int = 0
     last_cycle_id: Optional[str] = None
     turnover_state: Optional[dict[str, Any]] = None
+    drawdown_state: Optional[dict[str, Any]] = None
+    wash_trade_state: Optional[dict[str, Any]] = None
     consecutive_failures: int = 0
     safe_mode_remaining_cycles: int = 0
 
