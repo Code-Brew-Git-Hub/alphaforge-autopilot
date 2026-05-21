@@ -67,13 +67,14 @@ class StrategyCouncil:
                 signals=[],
                 reason="no strategy signals",
             )
-        weighted: Counter[TradeAction] = Counter()
+        weighted: Counter[str] = Counter()
         for signal in signals:
-            weighted[signal.action] += signal.confidence * self._strategy_weight(signal.strategy_name)
+            weighted[str(signal.action)] += signal.confidence * self._strategy_weight(signal.strategy_name)
         final_action = weighted.most_common(1)[0][0]
-        buy_sell = {s.action for s in signals if s.action in {TradeAction.BUY, TradeAction.SELL, TradeAction.REDUCE}}
+        directional = {"BUY", "SELL", "REDUCE"}
+        buy_sell = {str(s.action) for s in signals if str(s.action) in directional}
         conflict = "LOW"
-        if TradeAction.BUY in buy_sell and (TradeAction.SELL in buy_sell or TradeAction.REDUCE in buy_sell):
+        if "BUY" in buy_sell and ("SELL" in buy_sell or "REDUCE" in buy_sell):
             conflict = "HIGH"
         elif len(buy_sell) > 1:
             conflict = "MEDIUM"
@@ -84,7 +85,7 @@ class StrategyCouncil:
             final_action = TradeAction.HOLD
         reason = (
             f"alpha={opportunity.alpha_score:.1f}, preservation={opportunity.capital_preservation_score:.1f}, "
-            f"votes={ {k.value: round(v, 3) for k, v in weighted.items()} }, "
+            f"votes={ {k: round(v, 3) for k, v in weighted.items()} }, "
             f"thesis_invalidation={opportunity.thesis.invalidation_conditions[:2] if opportunity.thesis else []}"
         )
         return CouncilDecision(
