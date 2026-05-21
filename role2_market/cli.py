@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from role2_market.market_analyzer import MarketAnalyzer
 from role2_market.models import Role2Input
 from role2_market.pipeline import Role2Pipeline
 
@@ -27,6 +28,12 @@ def main() -> None:
         dest="print_json",
         help="Print strategy plan JSON to stdout",
     )
+    parser.add_argument(
+        "--data-source",
+        choices=["auto", "iss", "algopack"],
+        default=None,
+        help="Market data backend: auto (ALGOPACK if API key set), iss, or algopack",
+    )
     args = parser.parse_args()
 
     role_input = Role2Input()
@@ -37,7 +44,9 @@ def main() -> None:
     if args.run_id:
         role_input.run_id = args.run_id
 
-    plan = Role2Pipeline().run(role_input)
+    analyzer = MarketAnalyzer(data_source=args.data_source) if args.data_source else None
+    pipeline = Role2Pipeline(analyzer=analyzer) if analyzer else Role2Pipeline()
+    plan = pipeline.run(role_input)
     if args.print_json:
         print(json.dumps(plan.model_dump(mode="json"), ensure_ascii=False, indent=2))
 

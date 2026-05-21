@@ -4,7 +4,7 @@ import math
 import random
 from datetime import datetime, timedelta, timezone
 
-from role2_market.models import CandleBar
+from role2_market.models import AlgopackMetrics, CandleBar
 
 
 class MockMoexIssClient:
@@ -38,3 +38,12 @@ class MockMoexIssClient:
 
     def fetch_last_prices(self, secids: list[str]) -> dict[str, float]:
         return {s: float(100 + (hash(s) % 50)) for s in secids}
+
+    def fetch_algopack_metrics(self, secid: str) -> AlgopackMetrics:
+        sign = 1.0 if (hash(secid) % 2) == 0 else -1.0
+        return AlgopackMetrics(
+            trade_disbalance=round(sign * 0.15, 4),
+            buy_value_share=0.55 if sign > 0 else 0.45,
+            ob_imbalance_vol=round(sign * 0.12, 4),
+            spread_bbo=0.03,
+        )

@@ -17,12 +17,11 @@ from role2_market.opportunity_engine import OpportunityEngine
 from role2_market.strategy_engine import StrategyEngine
 
 
-class Role2Pipeline:
+class Role2BusPipeline:
     """
-    Role 2 pipeline:
-    1) Build market state for universe
-    2) Detect opportunities
-    3) Assign strategies and publish JSON payloads to bus/
+    Lightweight Role 2 bus writer (ISS/ALGOPACK CLI).
+
+    Autonomous trading uses ``alphaforge.role2_pipeline.Role2Pipeline``.
     """
 
     def __init__(
@@ -62,6 +61,7 @@ class Role2Pipeline:
                 "universe_size": len(universe),
                 "opportunities_count": len(opportunities),
                 "board": settings.board,
+                "data_source": type(self._analyzer._client).__name__,
             },
         )
 
@@ -95,3 +95,7 @@ class Role2Pipeline:
     def load_input(path: Path) -> Role2Input:
         raw = json.loads(path.read_text(encoding="utf-8"))
         return Role2Input.model_validate(raw)
+
+
+# Backward-compatible name for CLI and offline examples.
+Role2Pipeline = Role2BusPipeline

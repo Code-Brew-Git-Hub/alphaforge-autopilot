@@ -29,6 +29,15 @@ class CandleBar(BaseModel):
     volume: float
 
 
+class AlgopackMetrics(BaseModel):
+    """Latest Super Candles snapshot (5m aggregates, ``latest=1``)."""
+
+    trade_disbalance: float | None = Field(None, description="(vol_b - vol_s) / vol, approx -1..1")
+    buy_value_share: float | None = Field(None, ge=0, le=1, description="Share of buy value in total value")
+    ob_imbalance_vol: float | None = Field(None, description="Order book volume imbalance at BBO")
+    spread_bbo: float | None = Field(None, description="Bid-ask spread at BBO")
+
+
 class MarketInstrumentSnapshot(BaseModel):
     secid: str
     last_price: float | None = None
@@ -37,6 +46,7 @@ class MarketInstrumentSnapshot(BaseModel):
     avg_volume_20d: float | None = None
     trend_strength: float | None = Field(None, description="Normalized -1..1 (down..up)")
     liquidity_score: float | None = Field(None, ge=0, le=1)
+    algopack: AlgopackMetrics | None = None
 
 
 class Role2Input(BaseModel):
