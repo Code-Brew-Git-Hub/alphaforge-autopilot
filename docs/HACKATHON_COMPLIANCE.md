@@ -47,7 +47,7 @@
 
 | Этап | Конфиг | Поведение |
 |------|--------|-----------|
-| 1 — dev / полуавто | `stage_1_dev` | `configs/competition.yaml`, `ALPHAFORGE_STAGE` |
+| 1 — dev / полуавто | `stage_1_dev` | `configs/competition.yaml` |
 | 2 — автоном | `stage_2_autonomous` | Строгий rule check, оборот, no remote control |
 | 3 — экспертиза | `stage_3_review` | Trace + scoring для экспертов |
 

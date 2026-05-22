@@ -5,19 +5,12 @@
 ## Настройка
 
 1. Получите API key в [личном кабинете data.moex.com](https://data.moex.com/personal-account).
-2. Добавьте в `.env` (не коммитьте):
+2. Укажите ключ в **`configs/role2.yaml`** → `algopack_api_key` (если нет GitLab CI/CD variables; ключ попадёт в репозиторий при push).
+3. Локально можно задать **`ALGOPACK_API_KEY`** в `.env` — env переопределяет YAML.
 
-```bash
-ALGOPACK_API_KEY=your_token_here
-```
+Источник данных: `configs/role2.yaml` → `data_source: auto` (или CLI `--data-source`, env `MOEX_ROLE2_DATA_SOURCE`).
 
-Опционально:
-
-```bash
-MOEX_ROLE2_DATA_SOURCE=auto   # auto | iss | algopack
-```
-
-При `auto` (по умолчанию) проект использует ALGOPACK, если ключ задан, иначе публичный ISS.
+При `auto` проект использует ALGOPACK, если ключ задан, иначе публичный ISS.
 
 ## Role 2 pipeline
 

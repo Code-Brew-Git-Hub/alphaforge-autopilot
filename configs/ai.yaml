@@ -1,8 +1,9 @@
-enabled: false
+# LLM toggles and provider settings (keys: POLZA_API_KEY, POLZA_MODEL in .env only).
+enabled: true
 controls_trading: true
 provider: polza
 base_url: https://polza.ai/api/v1
-model: meta-llama/llama-3.3-70b
+model: z-ai/glm-4.7-flash
 openrouter_model: meta-llama/llama-3.3-70b
 timeout_seconds: 8
 trading_timeout_seconds: 30

@@ -4,7 +4,7 @@ LLM-слой: provider router, Polza/OpenRouter, budget guard, промпты, J
 
 ## Торговое решение
 
-При `LLM_ENABLED=true` и `controls_trading: true` (по умолчанию) каждый цикл:
+При `configs/ai.yaml` → `enabled: true` и `controls_trading: true` (по умолчанию) каждый цикл:
 
 1. Алгоритмы (Role2, council, Portfolio Brain) собирают контекст в JSON (`context_builder.py`).
 2. `LLMTradingAdvisor` запрашивает у модели `action` / `symbol` / `quantity` / `reason`.

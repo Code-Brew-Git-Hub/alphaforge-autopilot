@@ -24,7 +24,8 @@ class AlgopackClient(MoexIssClient):
         key = (api_key or settings.algopack_api_key or "").strip()
         if not key:
             raise ValueError(
-                "ALGOPACK API key is required. Set MOEX_ROLE2_ALGOPACK_API_KEY or ALGOPACK_API_KEY in .env"
+                "ALGOPACK API key is required. Set algopack_api_key in configs/role2.yaml "
+                "or ALGOPACK_API_KEY / MOEX_ROLE2_ALGOPACK_API_KEY in the environment"
             )
         super().__init__(
             base_url=base_url or settings.algopack_base_url,

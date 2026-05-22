@@ -55,7 +55,7 @@ Market data
 python run_agent.py --mode mock
 python run_agent.py --mode paper
 python run_agent.py --mode sandbox   # нужен SANDBOX_API_KEY
-# Режим без --mode: приоритет ALPHAFORGE_MODE → app.yaml mode → mock
+# Режим без --mode: app.yaml mode → mock (Docker/CLI: sandbox)
 python run_paper.py
 python -m role2_market --universe SBER GAZP --print
 python scripts/smoke_test.py
@@ -63,7 +63,7 @@ python scripts/smoke_test.py
 
 ## MOEX ALGOPACK (рыночные данные)
 
-Для Role 2 можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `.env` как `ALGOPACK_API_KEY`, затем `python -m role2_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
+Для Role 2 можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `configs/role2.yaml` → `algopack_api_key` (или в `.env` как `ALGOPACK_API_KEY`), затем `python -m role2_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
 
 ## Быстрый старт локально
 
@@ -102,29 +102,26 @@ streamlit run alphaforge/dashboard/app.py
 
 Это наш web trading terminal. Он должен быть read-only: смотреть можно, вручную торговать через него нельзя.
 
-## Переменные окружения
+## Секреты и конфиги
 
-Скопируйте `.env.example` в `.env` и при необходимости задайте **`ARENAGO_BOT`** / **`ARENAGO_PORTFOLIO`** (как в кабинете ArenaGo).
-
-В GitLab / Docker организаторы обычно пробрасывают **`SANDBOX_API_KEY`**. Для автономной недели задайте **`ALPHAFORGE_STAGE=stage_2_autonomous`**.
-
-Полная таблица переменных и чек-лист деплоя: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-Основные переменные:
+Скопируйте `.env.example` → `.env` — только API-ключи:
 
 ```text
-SANDBOX_API_KEY          # обязателен для sandbox
-ALPHAFORGE_MODE          # sandbox | mock | paper (если не передан --mode)
-ALPHAFORGE_STAGE         # stage_1_dev | stage_2_autonomous | stage_3_review
-ARENAGO_BOT              # опционально, перекрывает configs/arenago.yaml
-ARENAGO_PORTFOLIO        # опционально
+SANDBOX_API_KEY    # ArenaGo sandbox (обязателен для --mode sandbox)
+POLZA_API_KEY      # LLM polza.ai (если configs/ai.yaml enabled: true)
+POLZA_MODEL        # модель polza (пусто = model из configs/ai.yaml)
+ALGOPACK_API_KEY   # MOEX Super Candles (опционально; иначе configs/role2.yaml → algopack_api_key)
 ```
+
+Остальное — в **`configs/*.yaml`**: режим (`app.yaml`), этап (`competition.yaml`), ArenaGo (`arenago.yaml`), LLM (`ai.yaml`), Role 2 (`role2.yaml`), API (`api.yaml`).
+
+В GitLab организаторы пробрасывают **`SANDBOX_API_KEY`**. Чек-лист деплоя: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## ArenaGo (sandbox)
 
-1. Имена **bot** / **portfolio** в `configs/arenago.yaml` или через env совпадают с ArenaGo.  
+1. Имена **bot** / **portfolio** в `configs/arenago.yaml` совпадают с ArenaGo.  
 2. Запуск: `python run_agent.py --mode sandbox` или Docker `entrypoint.sh agent` (по умолчанию `sandbox`).  
-3. Данные: **`/data`** (volume); в образе задано `ALPHAFORGE_MODE=sandbox`, ключ — только из окружения.
+3. Данные: **`/data`** (volume); ключ — только `SANDBOX_API_KEY` в `.env` / GitLab.
 
 Подробнее: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

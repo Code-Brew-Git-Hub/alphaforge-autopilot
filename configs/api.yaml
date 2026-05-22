@@ -1,0 +1,3 @@
+# FastAPI (entrypoint.sh api). Dashboard URL: configs/dashboard.yaml
+host: 0.0.0.0
+port: 8000

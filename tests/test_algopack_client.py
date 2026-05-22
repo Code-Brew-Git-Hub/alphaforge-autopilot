@@ -43,6 +43,27 @@ def test_algopack_client_parses_super_candles():
     assert metrics.spread_bbo == pytest.approx(0.04)
 
 
+def test_role2_yaml_overrides(tmp_path, monkeypatch):
+    from role2_market.config import role2_yaml_overrides
+
+    monkeypatch.setenv("ALPHAFORGE_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "role2.yaml").write_text(
+        "data_source: iss\nalgopack_api_key: yaml-key\n",
+        encoding="utf-8",
+    )
+    assert role2_yaml_overrides() == {"data_source": "iss", "algopack_api_key": "yaml-key"}
+
+
+def test_env_overrides_role2_yaml_key(tmp_path, monkeypatch):
+    from role2_market.config import Role2Settings, role2_yaml_overrides
+
+    monkeypatch.setenv("ALPHAFORGE_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "role2.yaml").write_text("algopack_api_key: yaml-key\n", encoding="utf-8")
+    monkeypatch.setenv("ALGOPACK_API_KEY", "env-key")
+    settings = Role2Settings(**role2_yaml_overrides())
+    assert settings.algopack_api_key == "env-key"
+
+
 def test_algopack_client_requires_api_key(monkeypatch):
     from role2_market.config import Role2Settings
 

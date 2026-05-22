@@ -18,7 +18,7 @@
 ## Запуск
 
 ```bash
-# ALGOPACK при наличии ALGOPACK_API_KEY в .env
+# ALGOPACK при algopack_api_key в configs/role2.yaml (или ALGOPACK_API_KEY в .env)
 python -m role2_market --universe SBER GAZP LKOH --print
 
 python -m role2_market --data-source iss --universe SBER

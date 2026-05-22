@@ -6,7 +6,7 @@
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env   # для sandbox: вписать SANDBOX_API_KEY
+cp .env.example .env   # SANDBOX_API_KEY для sandbox; остальное — configs/*.yaml
 python -m pytest tests/ -q
 ```
 

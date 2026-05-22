@@ -1,7 +1,7 @@
 # Competition / hackathon rules. Persistent state must live under storage_root (/data in Docker).
 #
 # stage: stage_1_dev | stage_2_autonomous | stage_3_review
-#   ArenaGo autonomous week → set stage_2_autonomous (or ALPHAFORGE_STAGE=stage_2_autonomous).
+#   ArenaGo autonomous week → set stage_2_autonomous below (not in .env).
 stage: stage_1_dev
 turnover_target_rub: 10000000
 storage_root: /data
