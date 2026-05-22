@@ -64,6 +64,7 @@ class LLMTradingAdvisor:
         portfolio_heat: float,
         turnover_state: TurnoverState,
         algorithm_hint: dict[str, Any] | None = None,
+        algopack_by_symbol: dict[str, dict[str, Any]] | None = None,
     ) -> tuple[TradeDecision | None, LLMResult]:
         context = build_trading_context(
             portfolio=portfolio,
@@ -76,6 +77,7 @@ class LLMTradingAdvisor:
             portfolio_heat=portfolio_heat,
             turnover_state=turnover_state,
             algorithm_hint=algorithm_hint,
+            algopack_by_symbol=algopack_by_symbol,
         )
         prompt = trading_decision_prompt(context)
         llm_result = self.router.complete(prompt, task_type="trading_decision", estimated_cost_rub=2.0)

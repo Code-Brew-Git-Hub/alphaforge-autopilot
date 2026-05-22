@@ -23,6 +23,7 @@ def build_trading_context(
     portfolio_heat: float,
     turnover_state: TurnoverState,
     algorithm_hint: dict[str, Any] | None = None,
+    algopack_by_symbol: dict[str, dict[str, Any]] | None = None,
     max_opportunities: int = 8,
 ) -> dict[str, Any]:
     """Compact payload for LLM trading decision (algorithms supply facts, LLM chooses action)."""
@@ -84,4 +85,5 @@ def build_trading_context(
             "turnover_current_rub": turnover_state.current_rub,
         },
         "algorithm_recommendation": algorithm_hint,
+        "algopack_metrics": algopack_by_symbol or {},
     }

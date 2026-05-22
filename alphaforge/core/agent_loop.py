@@ -54,6 +54,7 @@ from alphaforge.ai.trading_advisor import LLMTradingAdvisor
 from alphaforge.compliance.ai_audit_log import AIAuditLog
 from alphaforge.portfolio.brain import PortfolioBrain
 from alphaforge.portfolio.drawdown_tracker import DrawdownTracker
+from alphaforge.market.algopack_feed import fetch_algopack_for_symbols
 from alphaforge.role2_pipeline import Role2Pipeline
 from alphaforge.risk.firewall import RiskFirewall
 
@@ -327,6 +328,22 @@ class AgentLoop:
         symbols.update(latest_prices.keys())
         return sorted(symbols)
 
+    @staticmethod
+    def _algopack_symbols(
+        opportunities: List[Opportunity],
+        portfolio: PortfolioState,
+        *,
+        max_symbols: int = 12,
+    ) -> List[str]:
+        symbols: set[str] = set()
+        for opp in opportunities[:8]:
+            if opp.symbol:
+                symbols.add(opp.symbol)
+        for pos in portfolio.positions:
+            if pos.symbol:
+                symbols.add(pos.symbol)
+        return sorted(symbols)[:max_symbols]
+
     def _decide_trade(
         self,
         *,
@@ -393,6 +410,8 @@ class AgentLoop:
         }
 
         if self.llm_router.enabled and self.llm_controls_trading:
+            algopack_symbols = self._algopack_symbols(opportunities, portfolio)
+            algopack_metrics = fetch_algopack_for_symbols(algopack_symbols)
             llm_decision, llm_result = self.trading_advisor.decide(
                 cycle_id=cycle_id,
                 portfolio=portfolio,
@@ -405,6 +424,7 @@ class AgentLoop:
                 portfolio_heat=heat.heat_score,
                 turnover_state=self.turnover_state,
                 algorithm_hint=algorithm_hint,
+                algopack_by_symbol=algopack_metrics,
             )
             self.ai_audit.record(llm_result, prompt_summary="trading_decision")
             if llm_decision is not None:

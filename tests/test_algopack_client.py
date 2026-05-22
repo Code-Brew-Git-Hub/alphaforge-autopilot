@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from role2_market.algopack_client import AlgopackClient, _buy_value_share
@@ -15,6 +17,22 @@ def _iss_block(rows: list[dict]) -> dict:
 def test_build_market_client_iss():
     client = build_market_client("iss")
     assert isinstance(client, MoexIssClient)
+
+
+def test_build_market_client_auto_warns_without_algopack_key(monkeypatch, caplog):
+    import role2_market.data_provider as dp
+    from role2_market.config import Role2Settings
+
+    monkeypatch.setattr(dp, "_warned_iss_fallback", False)
+    monkeypatch.setattr(
+        "role2_market.data_provider.settings",
+        Role2Settings(data_source="auto", algopack_api_key=None, _env_file=None),
+    )
+    with caplog.at_level(logging.WARNING, logger="role2_market.data_provider"):
+        client = build_market_client("auto")
+    assert isinstance(client, MoexIssClient)
+    assert "ALGOPACK API key is not set" in caplog.text
+    assert "free public MOEX ISS" in caplog.text
 
 
 def test_buy_value_share():

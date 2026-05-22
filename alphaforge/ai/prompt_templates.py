@@ -22,6 +22,9 @@ def trading_decision_prompt(context: dict) -> str:
         "- reason: кратко по-русски, почему это решение.\n"
         "- confidence: 0..1.\n"
         "- Не выходи за allowed_symbols. Учитывай cash, blocked opportunities, risk_mode.\n"
+        "- Если в контексте есть algopack_metrics (MOEX Super Candles): trade_disbalance "
+        "(поток покупок/продаж), buy_value_share, ob_imbalance_vol, spread_bbo — "
+        "сверяй с action_candidate и council; сильный дисбаланс в сторону сделки усиливает аргумент.\n"
         "- При сомнении или LOCKDOWN — HOLD.\n\n"
         "Формат ответа:\n"
         '{"action":"HOLD","symbol":null,"quantity":0,"reason":"...","confidence":0.5}\n\n'
