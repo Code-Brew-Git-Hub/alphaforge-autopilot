@@ -5,7 +5,7 @@
 # SANDBOX_API_KEY — only in .env or GitLab (never in this file).
 api_base_url: https://arenago.ru
 api_key_env: SANDBOX_API_KEY
-bot: AlphaForge
+bot: Code&Brew
 portfolio: Code&Brew
 timeout_seconds: 15
 max_retries: 4
