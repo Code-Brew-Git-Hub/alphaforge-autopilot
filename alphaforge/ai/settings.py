@@ -8,6 +8,7 @@ from alphaforge.ai.llm_budget_guard import LLMBudgetGuard
 from alphaforge.ai.openrouter_client import OpenRouterClient
 from alphaforge.ai.polza_client import PolzaClient, PolzaClientConfig
 from alphaforge.ai.provider_router import LLMProviderRouter
+from alphaforge.market.session_state import TradingSessionStateMachine
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -79,4 +80,5 @@ def build_llm_router(settings: AISettings | None = None, configs: Mapping[str, M
         polza_client=polza,
         openrouter_client=openrouter,
         estimated_cost_rub=settings.estimated_cost_rub,
+        session_sm=TradingSessionStateMachine(),
     )
