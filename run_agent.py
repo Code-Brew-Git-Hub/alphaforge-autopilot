@@ -126,11 +126,13 @@ def main() -> None:
         from alphaforge.ai.settings import resolve_ai_settings
 
         ai = resolve_ai_settings(configs)
+        polza_key = llm_router.polza.api_key
         _log.info(
-            "LLM enabled provider=%s model=%s controls_trading=%s",
+            "LLM enabled provider=%s model=%s controls_trading=%s polza_key=%s",
             llm_router.provider,
             llm_router.polza.config.model,
             ai.controls_trading,
+            f"set(len={len(polza_key)})" if polza_key else "MISSING",
         )
     agent = AgentLoop(
         broker=broker,

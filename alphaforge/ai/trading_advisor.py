@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from alphaforge.ai.context_builder import build_trading_context
 from alphaforge.ai.json_validator import JSONValidator
@@ -29,6 +29,20 @@ class LLMTradeProposal(StrictModel):
     quantity: int = Field(ge=0, default=0)
     reason: str = ""
     confidence: float = Field(ge=0, le=1, default=0.5)
+
+    @field_validator("action", mode="before")
+    @classmethod
+    def normalize_action(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def normalize_quantity(cls, value: object) -> object:
+        if isinstance(value, float):
+            return int(value)
+        return value
 
 
 def _extract_json_text(content: str) -> str:
@@ -81,6 +95,8 @@ class LLMTradingAdvisor:
         )
         prompt = trading_decision_prompt(context)
         llm_result = self.router.complete(prompt, task_type="trading_decision", estimated_cost_rub=2.0)
+        if llm_result.fallback_used:
+            return None, llm_result
         if not llm_result.success or not llm_result.content.strip():
             return None, llm_result
 

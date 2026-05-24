@@ -32,12 +32,26 @@ class PolzaClient:
     def complete(self, prompt: str, task_type: str = "generic") -> LLMResult:
         if not self.api_key:
             return LLMResult(provider="polza", model=self.config.model, task_type=task_type, success=False, error="Missing POLZA_API_KEY")
+        messages: list[dict[str, str]] = [{"role": "user", "content": prompt}]
+        payload: dict[str, Any] = {"model": self.config.model, "messages": messages}
+        if task_type == "trading_decision":
+            messages.insert(
+                0,
+                {
+                    "role": "system",
+                    "content": (
+                        "Ответь только валидным JSON-объектом с полями "
+                        "action, symbol, quantity, reason, confidence. Без markdown."
+                    ),
+                },
+            )
+            payload["response_format"] = {"type": "json_object"}
         try:
             with httpx.Client(timeout=self.config.timeout_seconds) as client:
                 response = client.post(
                     chat_completions_url(self.config.base_url),
                     headers={"Authorization": f"Bearer {self.api_key}"},
-                    json={"model": self.config.model, "messages": [{"role": "user", "content": prompt}]},
+                    json=payload,
                 )
                 response.raise_for_status()
                 payload: dict[str, Any] = response.json()

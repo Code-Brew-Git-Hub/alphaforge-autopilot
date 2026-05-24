@@ -456,7 +456,13 @@ class AgentLoop:
                     )
                     return veto, risk, llm_result
                 return llm_decision, risk, llm_result
-            logger.warning("LLM trading decision unavailable, using algorithmic fallback")
+            reason = llm_result.error or (llm_result.metadata or {}).get("reason") or "invalid or empty LLM response"
+            logger.warning(
+                "LLM trading decision unavailable, using algorithmic fallback: %s (provider=%s fallback_used=%s)",
+                reason,
+                llm_result.provider,
+                llm_result.fallback_used,
+            )
 
         return (*self._decide_trade_algorithmic(
             cycle_id=cycle_id,

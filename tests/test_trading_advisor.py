@@ -70,6 +70,28 @@ def test_trading_advisor_parses_buy_json():
     assert decision.quantity == 10
 
 
+def test_trading_advisor_parses_lowercase_action():
+    payload = json.dumps(
+        {"action": "buy", "symbol": "SBER", "quantity": 5, "reason": "x", "confidence": 0.6}
+    )
+    advisor = LLMTradingAdvisor(_StubRouter(payload))
+    portfolio = PortfolioState(cash=1_000_000, total_value=1_000_000, positions=[])
+    decision, _ = advisor.decide(
+        cycle_id="c1",
+        portfolio=portfolio,
+        opportunities=[_sample_opportunity()],
+        council_decisions=[],
+        latest_prices={"SBER": 250.0},
+        allowed_symbols=["SBER"],
+        risk_mode=RiskMode.NORMAL,
+        daily_drawdown=0.0,
+        portfolio_heat=0.0,
+        turnover_state=TurnoverState(),
+    )
+    assert decision is not None
+    assert decision.action == TradeAction.BUY
+
+
 def test_trading_advisor_invalid_symbol_becomes_hold():
     payload = json.dumps(
         {"action": "BUY", "symbol": "FAKE", "quantity": 5, "reason": "x", "confidence": 0.5}
