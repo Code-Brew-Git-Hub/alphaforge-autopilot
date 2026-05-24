@@ -1,4 +1,6 @@
 # LLM toggles and provider settings (keys: POLZA_API_KEY, POLZA_MODEL in .env only).
+# z-ai/glm-4.7-flash — reasoning-модель; polza_client отключает reasoning для trading_decision.
+# Если fallback продолжается, задайте POLZA_MODEL=openai/gpt-4o-mini (или другую non-reasoning модель).
 enabled: true
 controls_trading: true
 provider: polza

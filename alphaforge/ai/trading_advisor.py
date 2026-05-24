@@ -98,7 +98,8 @@ class LLMTradingAdvisor:
         if llm_result.fallback_used:
             return None, llm_result
         if not llm_result.success or not llm_result.content.strip():
-            return None, llm_result
+            error = llm_result.error or "Empty or failed LLM response"
+            return None, llm_result.model_copy(update={"error": error})
 
         ok, proposal, err = self.validator.validate_model(_extract_json_text(llm_result.content), LLMTradeProposal)
         if not ok or proposal is None:
