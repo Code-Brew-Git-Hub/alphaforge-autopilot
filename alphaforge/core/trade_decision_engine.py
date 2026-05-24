@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from alphaforge.ai.trading_advisor import LLMTradingAdvisor
@@ -22,6 +23,7 @@ from alphaforge.core.schemas import (
 from alphaforge.execution.engine import ExecutionEngine
 from alphaforge.execution.position_manager import PositionManager
 from alphaforge.market.algopack_feed import fetch_algopack_for_symbols
+from alphaforge.market.session_state import TradingSessionStateMachine
 from alphaforge.portfolio.brain import PortfolioBrain
 from alphaforge.risk.firewall import RiskFirewall
 from alphaforge.ai.provider_router import LLMProviderRouter
@@ -58,6 +60,13 @@ class TradeDecisionEngine:
         self.turnover_governor = turnover_governor
         self.stage_manager = stage_manager
         self.universe_symbols = universe_symbols
+        self._session_sm = TradingSessionStateMachine()
+
+    def _session_blocks_new_entries(self, as_of: datetime | None) -> tuple[bool, str]:
+        session = self._session_sm.evaluate(as_of)
+        if session.allow_new_entries:
+            return False, ""
+        return True, session.reason
 
     def allowed_symbols(
         self,
@@ -96,6 +105,7 @@ class TradeDecisionEngine:
         latest_prices: Dict[str, float],
         daily_drawdown: float,
         turnover_state: TurnoverState,
+        as_of: datetime | None = None,
     ) -> tuple[TradeDecision, RiskReport, Optional[LLMResult]]:
         if self.execution.safe_mode_remaining_cycles > 0:
             risk = RiskReport(
@@ -221,6 +231,7 @@ class TradeDecisionEngine:
                 effective_risk=effective_risk,
                 daily_drawdown=daily_drawdown,
                 turnover_state=turnover_state,
+                as_of=as_of,
             ),
             None,
         )
@@ -236,6 +247,7 @@ class TradeDecisionEngine:
         effective_risk: RiskMode,
         daily_drawdown: float,
         turnover_state: TurnoverState,
+        as_of: datetime | None = None,
     ) -> tuple[TradeDecision, RiskReport]:
         for action in plan.actions:
             if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE}:
@@ -270,7 +282,13 @@ class TradeDecisionEngine:
             return td, risk
 
         buy_td = self.portfolio_brain.to_trade_decision(plan, latest_prices)
-        if buy_td.action in {TradeAction.BUY, TradeAction.ADD} and buy_td.symbol and buy_td.quantity > 0:
+        session_closed, session_reason = self._session_blocks_new_entries(as_of)
+        if (
+            buy_td.action in {TradeAction.BUY, TradeAction.ADD}
+            and buy_td.symbol
+            and buy_td.quantity > 0
+            and not session_closed
+        ):
             selected_opp = next((o for o in opportunities if o.symbol == buy_td.symbol), None)
             risk = self.risk_firewall.validate(
                 decision=buy_td,
@@ -282,6 +300,23 @@ class TradeDecisionEngine:
             buy_td.risk_report = risk
             return buy_td, risk
 
+        if session_closed:
+            risk = RiskReport(
+                approved=False,
+                checks={"session": "CLOSED"},
+                reasons=[f"Биржа закрыта ({session_reason}): новые входы запрещены"],
+                risk_mode=RiskMode.DEFENSE,
+            )
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason=f"Биржа закрыта ({session_reason})",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
         return self._plan_and_check(
             portfolio,
             opportunities,
@@ -289,6 +324,7 @@ class TradeDecisionEngine:
             latest_prices,
             daily_drawdown=daily_drawdown,
             turnover_state=turnover_state,
+            as_of=as_of,
         )
 
     def _plan_and_check(
@@ -300,7 +336,26 @@ class TradeDecisionEngine:
         *,
         daily_drawdown: float,
         turnover_state: TurnoverState,
+        as_of: datetime | None = None,
     ) -> tuple[TradeDecision, RiskReport]:
+        session_closed, session_reason = self._session_blocks_new_entries(as_of)
+        if session_closed:
+            risk = RiskReport(
+                approved=False,
+                checks={"session": "CLOSED"},
+                reasons=[f"Биржа закрыта ({session_reason}): новые входы запрещены"],
+                risk_mode=RiskMode.DEFENSE,
+            )
+            return (
+                TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason=f"Биржа закрыта ({session_reason})",
+                    risk_report=risk,
+                ),
+                risk,
+            )
+
         best = next((o for o in opportunities if o.action_candidate == TradeAction.BUY and not o.blocked), None)
         if best is None:
             risk = RiskReport(approved=False, checks={"opportunity": "NO_TRADE"}, reasons=["No approved opportunity"])

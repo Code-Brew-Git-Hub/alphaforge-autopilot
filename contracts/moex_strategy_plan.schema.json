@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Role2StrategyPlan",
+  "title": "MoexStrategyPlan",
   "type": "object",
   "required": ["agent", "run_id", "as_of", "assignments"],
   "properties": {
-    "agent": { "const": "role2_market" },
+    "agent": { "const": "moex_market" },
     "run_id": { "type": "string" },
     "as_of": { "type": "string", "format": "date-time" },
     "assignments": {

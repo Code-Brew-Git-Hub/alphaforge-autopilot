@@ -4,7 +4,7 @@ import math
 import random
 from datetime import datetime, timedelta, timezone
 
-from role2_market.models import AlgopackMetrics, CandleBar
+from moex_market.models import AlgopackMetrics, CandleBar
 
 
 class MockMoexIssClient:

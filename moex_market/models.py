@@ -49,7 +49,7 @@ class MarketInstrumentSnapshot(BaseModel):
     algopack: AlgopackMetrics | None = None
 
 
-class Role2Input(BaseModel):
+class MarketRunInput(BaseModel):
     """Optional input from other agents (e.g. watchlist from Role 1)."""
 
     run_id: str | None = None
@@ -85,7 +85,7 @@ class StrategyAssignment(BaseModel):
 
 
 class MarketStatePayload(BaseModel):
-    agent: Literal["role2_market"] = "role2_market"
+    agent: Literal["moex_market"] = "moex_market"
     run_id: str
     as_of: datetime
     board: str
@@ -93,14 +93,14 @@ class MarketStatePayload(BaseModel):
 
 
 class OpportunitiesPayload(BaseModel):
-    agent: Literal["role2_market"] = "role2_market"
+    agent: Literal["moex_market"] = "moex_market"
     run_id: str
     as_of: datetime
     opportunities: list[Opportunity]
 
 
 class StrategyPlanPayload(BaseModel):
-    agent: Literal["role2_market"] = "role2_market"
+    agent: Literal["moex_market"] = "moex_market"
     run_id: str
     as_of: datetime
     assignments: list[StrategyAssignment]

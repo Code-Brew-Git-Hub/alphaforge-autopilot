@@ -1,5 +1,5 @@
-# Role 2: ISS / ALGOPACK.
+# MOEX market data: ISS / ALGOPACK.
 # algopack_api_key — здесь, если нет доступа к GitLab CI/CD (ключ уйдёт в репозиторий при push).
-# ALGOPACK_API_KEY / MOEX_ROLE2_ALGOPACK_API_KEY в env переопределяют это поле.
+# ALGOPACK_API_KEY / MOEX_MARKET_ALGOPACK_API_KEY в env переопределяют это поле.
 data_source: auto
 algopack_api_key: ""

@@ -1,4 +1,4 @@
-# Market (Role 2)
+# Market (MOEX market data)
 
 Рыночный слой: universe, features, regimes, sector/session/shock.
 
@@ -25,5 +25,5 @@
 ## Проверка
 
 ```bash
-python scripts/run_role2_cycle.py
+python scripts/run_market_analysis.py
 ```

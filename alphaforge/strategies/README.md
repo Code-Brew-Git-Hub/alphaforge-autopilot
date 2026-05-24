@@ -1,4 +1,4 @@
-# Strategies (Role 2)
+# Strategies (MOEX market data)
 
 Стратегии и Strategy Council для Portfolio Brain.
 

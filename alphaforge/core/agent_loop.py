@@ -50,7 +50,7 @@ from alphaforge.ai.settings import build_llm_router, resolve_ai_settings
 from alphaforge.ai.trading_advisor import LLMTradingAdvisor
 from alphaforge.compliance.ai_audit_log import AIAuditLog
 from alphaforge.portfolio.brain import PortfolioBrain
-from alphaforge.role2_pipeline import Role2Pipeline
+from alphaforge.market_analysis_pipeline import MarketAnalysisPipeline
 from alphaforge.risk.firewall import RiskFirewall
 
 logger = logging.getLogger(__name__)
@@ -116,8 +116,8 @@ class AgentLoop:
         self.ai_analyst = AIAnalyst(router=self.llm_router)
         self.ai_audit = AIAuditLog(storage)
         bus_dir = str(storage.root / "bus")
-        self.role2_pipeline = Role2Pipeline(configs, bus_dir=bus_dir) if configs.get("universe") else None
-        universe_symbols = self.role2_pipeline.universe_symbols if self.role2_pipeline else None
+        self.market_analysis_pipeline = MarketAnalysisPipeline(configs, bus_dir=bus_dir) if configs.get("universe") else None
+        universe_symbols = self.market_analysis_pipeline.universe_symbols if self.market_analysis_pipeline else None
         self.trade_engine = TradeDecisionEngine(
             portfolio_brain=self.portfolio_brain,
             risk_firewall=self.risk_firewall,
@@ -181,7 +181,7 @@ class AgentLoop:
                 portfolio.total_value,
                 as_of=utc_now(),
             )
-            opportunities, council_decisions = self._run_role2_analysis(
+            opportunities, council_decisions = self._run_market_analysis(
                 market_snapshot,
                 portfolio,
                 cycle_id,
@@ -194,6 +194,7 @@ class AgentLoop:
                 latest_prices=latest_prices,
                 daily_drawdown=self._daily_drawdown,
                 turnover_state=self.turnover_state,
+                as_of=market_snapshot.timestamp,
             )
             if risk_report.approved and trade_decision.symbol and trade_decision.quantity > 0:
                 if trade_decision.action in {TradeAction.BUY, TradeAction.ADD}:
@@ -317,15 +318,15 @@ class AgentLoop:
         compliant = base.compliant and storage_ok
         return RuleCheckResult(compliant=compliant, checks=checks, violations=violations)
 
-    def _run_role2_analysis(
+    def _run_market_analysis(
         self,
         market_snapshot: MarketSnapshot,
         portfolio: PortfolioState,
         cycle_id: str,
     ) -> tuple[List[Opportunity], List[CouncilDecision]]:
-        if self.role2_pipeline is not None:
+        if self.market_analysis_pipeline is not None:
             try:
-                result = self.role2_pipeline.process(
+                result = self.market_analysis_pipeline.process(
                     market_snapshot,
                     portfolio,
                     cycle_id=cycle_id,
@@ -333,5 +334,5 @@ class AgentLoop:
                 )
                 return result.opportunities, result.council_decisions
             except Exception as exc:
-                logger.warning("Role2 pipeline failed, using legacy scoring: %s", exc)
+                logger.warning("Market analysis pipeline failed, using legacy scoring: %s", exc)
         return run_legacy_analysis(market_snapshot)

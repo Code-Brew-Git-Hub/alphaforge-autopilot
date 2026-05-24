@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from role2_market.config import settings
-from role2_market.models import MarketInstrumentSnapshot, Opportunity, Side, StrategyId
+from moex_market.config import settings
+from moex_market.models import MarketInstrumentSnapshot, Opportunity, Side, StrategyId
 
 
 class OpportunityEngine:

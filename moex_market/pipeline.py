@@ -5,23 +5,23 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from role2_market.config import settings
-from role2_market.market_analyzer import MarketAnalyzer
-from role2_market.models import (
+from moex_market.config import settings
+from moex_market.market_analyzer import MarketAnalyzer
+from moex_market.models import (
     MarketStatePayload,
     OpportunitiesPayload,
-    Role2Input,
+    MarketRunInput,
     StrategyPlanPayload,
 )
-from role2_market.opportunity_engine import OpportunityEngine
-from role2_market.strategy_engine import StrategyEngine
+from moex_market.opportunity_engine import OpportunityEngine
+from moex_market.strategy_engine import StrategyEngine
 
 
-class Role2BusPipeline:
+class MoexBusPipeline:
     """
-    Lightweight Role 2 bus writer (ISS/ALGOPACK CLI).
+    Lightweight MOEX market data bus writer (ISS/ALGOPACK CLI).
 
-    Autonomous trading uses ``alphaforge.role2_pipeline.Role2Pipeline``.
+    Autonomous trading uses ``alphaforge.market_analysis_pipeline.MarketAnalysisPipeline``.
     """
 
     def __init__(
@@ -36,8 +36,8 @@ class Role2BusPipeline:
         self._strategies = strategy_engine or StrategyEngine()
         self._bus_dir = bus_dir or settings.bus_dir
 
-    def run(self, role_input: Role2Input | None = None) -> StrategyPlanPayload:
-        role_input = role_input or Role2Input()
+    def run(self, role_input: MarketRunInput | None = None) -> StrategyPlanPayload:
+        role_input = role_input or MarketRunInput()
         run_id = role_input.run_id or str(uuid.uuid4())
         as_of = role_input.as_of or datetime.now(timezone.utc)
 
@@ -77,12 +77,12 @@ class Role2BusPipeline:
     ) -> None:
         self._bus_dir.mkdir(parents=True, exist_ok=True)
         files = {
-            f"role2_market_state_{run_id}.json": market,
-            f"role2_opportunities_{run_id}.json": opportunities,
-            f"role2_strategy_plan_{run_id}.json": plan,
-            "role2_market_state_latest.json": market,
-            "role2_opportunities_latest.json": opportunities,
-            "role2_strategy_plan_latest.json": plan,
+            f"moex_market_state_{run_id}.json": market,
+            f"moex_opportunities_{run_id}.json": opportunities,
+            f"moex_strategy_plan_{run_id}.json": plan,
+            "moex_market_state_latest.json": market,
+            "moex_opportunities_latest.json": opportunities,
+            "moex_strategy_plan_latest.json": plan,
         }
         for name, payload in files.items():
             path = self._bus_dir / name
@@ -92,10 +92,8 @@ class Role2BusPipeline:
             )
 
     @staticmethod
-    def load_input(path: Path) -> Role2Input:
+    def load_input(path: Path) -> MarketRunInput:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return Role2Input.model_validate(raw)
+        return MarketRunInput.model_validate(raw)
 
 
-# Backward-compatible name for CLI and offline examples.
-Role2Pipeline = Role2BusPipeline

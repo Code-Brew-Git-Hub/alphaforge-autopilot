@@ -8,7 +8,7 @@
 
 **Реализация:** `run_agent.py` → `AgentLoop.run_forever()` → `ExecutionEngine.submit()` → `ArenaGoBroker.place_order()`.
 
-**Реализация:** `AgentLoop` вызывает `alphaforge/role2_pipeline.py` каждый цикл; legacy scoring — только fallback при ошибке.
+**Реализация:** `AgentLoop` вызывает `alphaforge/market_analysis_pipeline.py` каждый цикл; legacy scoring — только fallback при ошибке.
 
 ## 2. Запрет удалённого управления на автономном этапе
 
@@ -65,18 +65,18 @@
 
 **Правило:** только тикеры из списка организаторов.
 
-**Реализация:** `configs/universe.yaml`; `ArenaGoBroker` отклоняет символы вне списка; `role2_market/universe.py` — тот же список.
+**Реализация:** `configs/universe.yaml`; `ArenaGoBroker` отклоняет символы вне списка; `moex_market/universe.py` — тот же список.
 
 ## 10. ALGOPACK (рекомендация)
 
-**Реализация:** `role2_market` с `AlgopackClient`, см. [ALGOPACK.md](ALGOPACK.md).
+**Реализация:** `moex_market` с `AlgopackClient`, см. [ALGOPACK.md](ALGOPACK.md).
 
 ## Чеклист перед stage 2
 
 - [x] `turnover_governor` реализован и покрыт тестами
 - [x] `RuleComplianceService` в trace
 - [x] Wash-trade эвристика в trace
-- [x] Role2 pipeline в AgentLoop
+- [x] Market analysis pipeline в AgentLoop
 - [x] Drawdown + wash tracker в checkpoint
 - [ ] Sandbox прогон ≥ N циклов без падения процесса
 - [ ] Checkpoint проверен после `docker restart`

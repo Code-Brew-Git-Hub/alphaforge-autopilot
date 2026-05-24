@@ -1,5 +1,5 @@
-from role2_market.models import MarketInstrumentSnapshot, Side, StrategyId
-from role2_market.opportunity_engine import OpportunityEngine
+from moex_market.models import MarketInstrumentSnapshot, Side, StrategyId
+from moex_market.opportunity_engine import OpportunityEngine
 
 
 def test_detects_long_momentum_opportunity() -> None:

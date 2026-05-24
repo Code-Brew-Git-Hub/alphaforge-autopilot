@@ -1,4 +1,4 @@
-"""Alias module (Role 2 spec name). Implementation: arena.py"""
+"""Alias module (MOEX market data spec name). Implementation: arena.py"""
 
 from alphaforge.strategies.arena import StrategyArena
 

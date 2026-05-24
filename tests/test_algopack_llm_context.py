@@ -28,12 +28,12 @@ def test_build_trading_context_includes_algopack_metrics():
 
 
 def test_fetch_algopack_for_symbols_without_key(monkeypatch):
-    import role2_market.data_provider as dp
-    from role2_market.config import Role2Settings
+    import moex_market.data_provider as dp
+    from moex_market.config import MoexMarketSettings
 
     monkeypatch.setattr(dp, "_warned_iss_fallback", True)
     monkeypatch.setattr(
-        "role2_market.data_provider.settings",
-        Role2Settings(data_source="auto", algopack_api_key=None, _env_file=None),
+        "moex_market.data_provider.settings",
+        MoexMarketSettings(data_source="auto", algopack_api_key=None, _env_file=None),
     )
     assert fetch_algopack_for_symbols(["SBER"]) == {}

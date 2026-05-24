@@ -6,7 +6,7 @@ LLM-слой: provider router, Polza/OpenRouter, budget guard, промпты, J
 
 При `configs/ai.yaml` → `enabled: true` и `controls_trading: true` (по умолчанию) каждый цикл:
 
-1. Алгоритмы (Role2, council, Portfolio Brain) собирают контекст в JSON (`context_builder.py`).
+1. Алгоритмы (Market analysis, council, Portfolio Brain) собирают контекст в JSON (`context_builder.py`).
 2. `LLMTradingAdvisor` запрашивает у модели `action` / `symbol` / `quantity` / `reason`.
 3. `RiskFirewall` обязательно проверяет решение; при отказе — HOLD.
 4. При ошибке LLM или парсинга — детерминированный fallback (`_decide_trade_algorithmic`).

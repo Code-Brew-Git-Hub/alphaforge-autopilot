@@ -1,4 +1,4 @@
-"""Strategy layer: council, arena, individual strategies (Role 2)."""
+"""Strategy layer: council, arena, individual strategies (MOEX market data)."""
 
 from alphaforge.strategies.council import StrategyCouncil
 

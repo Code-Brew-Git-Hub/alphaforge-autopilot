@@ -6,7 +6,7 @@ from alphaforge.core.config import ConfigLoader
 from alphaforge.memory.storage import build_storage
 
 
-def test_agent_cycle_uses_role2_pipeline(tmp_path: Path):
+def test_agent_cycle_uses_market_analysis_pipeline(tmp_path: Path):
     configs = ConfigLoader().load_all()
     storage = build_storage(tmp_path)
     broker = MockBroker(configs["universe"]["assets"])
@@ -16,7 +16,7 @@ def test_agent_cycle_uses_role2_pipeline(tmp_path: Path):
         AgentLoopConfig(mode="mock", max_cycles=0, cycle_interval_seconds=0),
         configs=configs,
     )
-    assert loop.role2_pipeline is not None
+    assert loop.market_analysis_pipeline is not None
     trace = loop.run_cycle()
     assert trace.top_opportunities
-    assert (tmp_path / "bus" / "role2_snapshot_latest.json").exists()
+    assert (tmp_path / "bus" / "market_snapshot_latest.json").exists()

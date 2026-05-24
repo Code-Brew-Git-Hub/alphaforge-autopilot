@@ -57,13 +57,13 @@ python run_agent.py --mode paper
 python run_agent.py --mode sandbox   # нужен SANDBOX_API_KEY
 # Режим без --mode: app.yaml mode → mock (Docker/CLI: sandbox)
 python run_paper.py
-python -m role2_market --universe SBER GAZP --print
+python -m moex_market --universe SBER GAZP --print
 python scripts/smoke_test.py
 ```
 
 ## MOEX ALGOPACK (рыночные данные)
 
-Для Role 2 можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `configs/role2.yaml` → `algopack_api_key` (или в `.env` как `ALGOPACK_API_KEY`), затем `python -m role2_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
+Для MOEX market data можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `configs/market_data.yaml` → `algopack_api_key` (или в `.env` как `ALGOPACK_API_KEY`), затем `python -m moex_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
 
 ## Быстрый старт локально
 
@@ -110,10 +110,10 @@ streamlit run alphaforge/dashboard/app.py
 SANDBOX_API_KEY    # ArenaGo sandbox (обязателен для --mode sandbox)
 POLZA_API_KEY      # LLM polza.ai (если configs/ai.yaml enabled: true)
 POLZA_MODEL        # модель polza (пусто = model из configs/ai.yaml)
-ALGOPACK_API_KEY   # MOEX Super Candles (опционально; иначе configs/role2.yaml → algopack_api_key)
+ALGOPACK_API_KEY   # MOEX Super Candles (опционально; иначе configs/market_data.yaml → algopack_api_key)
 ```
 
-Остальное — в **`configs/*.yaml`**: режим (`app.yaml`), этап (`competition.yaml`), ArenaGo (`arenago.yaml`), LLM (`ai.yaml`), Role 2 (`role2.yaml`), API (`api.yaml`).
+Остальное — в **`configs/*.yaml`**: режим (`app.yaml`), этап (`competition.yaml`), ArenaGo (`arenago.yaml`), LLM (`ai.yaml`), MOEX market data (`market_data.yaml`), API (`api.yaml`).
 
 В GitLab организаторы пробрасывают **`SANDBOX_API_KEY`**. Чек-лист деплоя: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

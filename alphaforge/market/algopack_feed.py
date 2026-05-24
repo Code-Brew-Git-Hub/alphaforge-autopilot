@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 
-from role2_market.data_provider import build_market_client
-from role2_market.market_data import AlgopackCapableClient
+from moex_market.data_provider import build_market_client
+from moex_market.market_data import AlgopackCapableClient
 
 logger = logging.getLogger(__name__)
 

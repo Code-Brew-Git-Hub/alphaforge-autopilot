@@ -54,7 +54,7 @@ docker run --rm -p 8000:8000 -v "$(pwd)/data:/data" alphaforge-autopilot api
 | `SANDBOX_API_KEY` | Токен ArenaGo (обязателен для sandbox) |
 | `POLZA_API_KEY` | Ключ polza.ai (если `configs/ai.yaml` → `enabled: true`) |
 | `POLZA_MODEL` | Модель polza (пусто → `model` из `configs/ai.yaml`) |
-| `ALGOPACK_API_KEY` | MOEX ALGOPACK (опционально; иначе `algopack_api_key` в `configs/role2.yaml`) |
+| `ALGOPACK_API_KEY` | MOEX ALGOPACK (опционально; иначе `algopack_api_key` в `configs/market_data.yaml`) |
 
 Файл `.env` — только эти ключи (см. `.env.example`). Не коммитить.
 
@@ -66,7 +66,7 @@ docker run --rm -p 8000:8000 -v "$(pwd)/data:/data" alphaforge-autopilot api
 | `competition.yaml` | `stage`, `storage_root` (`/data` в Docker) |
 | `arenago.yaml` | `bot`, `portfolio`, `api_base_url` |
 | `ai.yaml` | `enabled`, `provider`, `model`, таймауты |
-| `role2.yaml` | `data_source`, `algopack_api_key` (если нет GitLab variable) |
+| `market_data.yaml` | `data_source`, `algopack_api_key` (если нет GitLab variable) |
 | `api.yaml` | `host`, `port` (деплой: также `ALPHAFORGE_API_*` в Docker ENV) |
 | `dashboard.yaml` | `api_url` для Streamlit |
 

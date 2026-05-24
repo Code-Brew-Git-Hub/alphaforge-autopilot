@@ -45,9 +45,9 @@ pytest-cache-files-*/
 # Runtime data (local fallback: configs/competition.yaml → local_storage_root)
 storage/
 
-# Role2 bus outputs (keep example input only)
+# MOEX market bus outputs (keep example input only)
 bus/*
-!bus/role2_input.example.json
+!bus/market_run_input.example.json
 
 # Optional local /data mirror — keep data/README.md as documentation
 data/*

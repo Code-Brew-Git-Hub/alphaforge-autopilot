@@ -54,7 +54,7 @@ def main() -> None:
         base_position_fraction=configs.get("portfolio", {}).get("base_position_fraction", 0.10),
         max_position_size=configs.get("risk_constitution", {}).get("max_position_size", 0.20),
         max_total_exposure=configs.get("risk_constitution", {}).get("max_total_exposure", 0.85),
-        min_reward_risk=configs.get("risk_constitution", {}).get("min_reward_risk", 1.5),
+        min_reward_risk=configs.get("risk_constitution", {}).get("min_reward_risk", 1.25),
         turnover_target_rub=configs.get("competition", {}).get("turnover_target_rub", 10_000_000),
     )
     app_cfg = configs.get("app", {})

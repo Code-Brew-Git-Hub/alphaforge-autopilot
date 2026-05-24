@@ -10,12 +10,12 @@ if str(ROOT) not in sys.path:
 
 from alphaforge.brokers.mock import MockBroker
 from alphaforge.core.config import ConfigLoader, resolve_data_dir
-from alphaforge.role2_export import export_role2_snapshot
-from alphaforge.role2_pipeline import Role2Pipeline
+from alphaforge.bus_snapshot_export import export_bus_snapshot
+from alphaforge.market_analysis_pipeline import MarketAnalysisPipeline
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run one Role 2 cycle (market -> opportunities -> council)")
+    parser = argparse.ArgumentParser(description="Run one MOEX market data cycle (market -> opportunities -> council)")
     parser.add_argument("--bus-dir", default="bus", help="Directory for JSON bus output")
     args = parser.parse_args()
 
@@ -25,13 +25,13 @@ def main() -> None:
         assets=configs["universe"]["assets"],
         initial_cash=configs.get("portfolio", {}).get("initial_cash", 1_000_000),
     )
-    cycle_id = "role2-local-run"
+    cycle_id = "market-analysis-local-run"
     snapshot = broker.get_market_data(cycle_id)
     portfolio = broker.get_portfolio()
-    pipeline = Role2Pipeline(configs)
+    pipeline = MarketAnalysisPipeline(configs)
     result = pipeline.process(snapshot, portfolio)
-    out = export_role2_snapshot(result, cycle_id, bus_dir=args.bus_dir)
-    print(f"Role2 cycle complete. Features={len(result.features)} Opportunities={len(result.opportunities)}")
+    out = export_bus_snapshot(result, cycle_id, bus_dir=args.bus_dir)
+    print(f"Market analysis cycle complete. Features={len(result.features)} Opportunities={len(result.opportunities)}")
     print(f"Council votes={len(result.council_decisions)} Global regime={result.global_regime.name}")
     print(f"Exported: {out}")
     print(f"Data dir (agent storage): {data_dir}")

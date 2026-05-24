@@ -6,7 +6,7 @@ from pathlib import Path
 
 def resolve_bus_dir(preferred: Path | str | None = None) -> Path:
     """
-    Role 2 JSON bus output directory.
+    MOEX market data JSON bus output directory.
 
     Uses /data/bus in deployment (ALPHAFORGE_DATA_DIR), else repo ./bus locally.
     """

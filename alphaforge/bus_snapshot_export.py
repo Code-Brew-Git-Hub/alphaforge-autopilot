@@ -4,17 +4,17 @@ import json
 from pathlib import Path
 from typing import Any
 
-from alphaforge.role2_result import Role2Result
+from alphaforge.market_analysis_result import MarketAnalysisResult
 
 
-def export_role2_snapshot(result: Role2Result, cycle_id: str, bus_dir: Path | str = "bus") -> Path:
-    """Write Role 2 outputs for Portfolio / Risk agents (JSON bus)."""
+def export_bus_snapshot(result: MarketAnalysisResult, cycle_id: str, bus_dir: Path | str = "bus") -> Path:
+    """Write MOEX market data outputs for Portfolio / Risk agents (JSON bus)."""
     root = Path(bus_dir)
     root.mkdir(parents=True, exist_ok=True)
 
     payload: dict[str, Any] = {
         "cycle_id": cycle_id,
-        "agent": "role2_market",
+        "agent": "moex_market",
         "global_regime": result.global_regime.model_dump(mode="json"),
         "market_map_summary": result.market_map_summary,
         "rejections": result.rejections,
@@ -26,8 +26,8 @@ def export_role2_snapshot(result: Role2Result, cycle_id: str, bus_dir: Path | st
         "volatility_shocks": result.volatility_shocks,
     }
 
-    tagged = root / f"role2_snapshot_{cycle_id}.json"
-    latest = root / "role2_snapshot_latest.json"
+    tagged = root / f"market_snapshot_{cycle_id}.json"
+    latest = root / "market_snapshot_latest.json"
     body = json.dumps(payload, ensure_ascii=False, indent=2)
     tagged.write_text(body, encoding="utf-8")
     latest.write_text(body, encoding="utf-8")

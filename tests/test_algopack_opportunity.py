@@ -1,5 +1,5 @@
-from role2_market.models import AlgopackMetrics, MarketInstrumentSnapshot
-from role2_market.opportunity_engine import OpportunityEngine
+from moex_market.models import AlgopackMetrics, MarketInstrumentSnapshot
+from moex_market.opportunity_engine import OpportunityEngine
 
 
 def _snap(**kwargs) -> MarketInstrumentSnapshot:

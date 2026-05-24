@@ -4,10 +4,10 @@ import math
 import statistics
 from datetime import datetime, timezone
 
-from role2_market.config import settings
-from role2_market.data_provider import build_market_client
-from role2_market.market_data import AlgopackCapableClient, MarketDataClient
-from role2_market.models import MarketInstrumentSnapshot
+from moex_market.config import settings
+from moex_market.data_provider import build_market_client
+from moex_market.market_data import AlgopackCapableClient, MarketDataClient
+from moex_market.models import MarketInstrumentSnapshot
 
 
 def _pct_change(a: float, b: float) -> float:

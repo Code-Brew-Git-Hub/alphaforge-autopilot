@@ -8,13 +8,14 @@ import yaml
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from role2_market.paths import resolve_bus_dir
-from role2_market.universe import load_competition_universe
+from moex_market.paths import resolve_bus_dir
+from moex_market.universe import load_competition_universe
 
 _ALGOPACK_KEY_ENV_NAMES = (
     "ALGOPACK_API_KEY",
     "MOEX_ALGOPACK_API_KEY",
-    "MOEX_ROLE2_ALGOPACK_API_KEY",
+    "MOEX_MARKET_ALGOPACK_API_KEY",
+    "MOEX_ROLE2_ALGOPACK_API_KEY",  # legacy
 )
 
 
@@ -26,10 +27,10 @@ def _algopack_key_from_env() -> str | None:
     return None
 
 
-def role2_yaml_overrides() -> dict[str, Any]:
-    """Values from configs/role2.yaml; env vars still override via Role2Settings."""
+def market_data_yaml_overrides() -> dict[str, Any]:
+    """Values from configs/market_data.yaml; env vars still override via MoexMarketSettings."""
     config_dir = Path(os.getenv("ALPHAFORGE_CONFIG_DIR", "configs"))
-    path = config_dir / "role2.yaml"
+    path = config_dir / "market_data.yaml"
     if not path.is_file():
         return {}
     with path.open("r", encoding="utf-8") as fh:
@@ -38,7 +39,8 @@ def role2_yaml_overrides() -> dict[str, Any]:
         return {}
 
     out: dict[str, Any] = {}
-    if raw.get("data_source") is not None and not os.getenv("MOEX_ROLE2_DATA_SOURCE", "").strip():
+    data_source_env = os.getenv("MOEX_MARKET_DATA_SOURCE", "").strip() or os.getenv("MOEX_ROLE2_DATA_SOURCE", "").strip()
+    if raw.get("data_source") is not None and not data_source_env:
         out["data_source"] = str(raw["data_source"]).strip().lower()
     if _algopack_key_from_env() is None:
         key = raw.get("algopack_api_key")
@@ -48,9 +50,9 @@ def role2_yaml_overrides() -> dict[str, Any]:
     return out
 
 
-class Role2Settings(BaseSettings):
+class MoexMarketSettings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="MOEX_ROLE2_",
+        env_prefix="MOEX_MARKET_",
         env_file=".env",
         extra="ignore",
         populate_by_name=True,
@@ -63,6 +65,7 @@ class Role2Settings(BaseSettings):
         validation_alias=AliasChoices(
             "ALGOPACK_API_KEY",
             "MOEX_ALGOPACK_API_KEY",
+            "MOEX_MARKET_ALGOPACK_API_KEY",
             "MOEX_ROLE2_ALGOPACK_API_KEY",
         ),
     )
@@ -80,4 +83,4 @@ class Role2Settings(BaseSettings):
     min_opportunity_score: float = 0.35
 
 
-settings = Role2Settings(**role2_yaml_overrides())
+settings = MoexMarketSettings(**market_data_yaml_overrides())

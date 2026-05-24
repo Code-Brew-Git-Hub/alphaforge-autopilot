@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from alphaforge.core.config import load_env_file
-from role2_market.algopack_client import AlgopackClient
-from role2_market.config import settings
-from role2_market.data_provider import build_market_client
+from moex_market.algopack_client import AlgopackClient
+from moex_market.config import settings
+from moex_market.data_provider import build_market_client
 
 
 def _jwt_payload(token: str) -> dict | None:
@@ -30,7 +30,7 @@ def main() -> int:
     load_env_file(ROOT / ".env")
     key = (settings.algopack_api_key or "").strip()
     if not key:
-        print("FAIL: algopack_api_key not set (configs/role2.yaml or ALGOPACK_API_KEY in .env)")
+        print("FAIL: algopack_api_key not set (configs/market_data.yaml or ALGOPACK_API_KEY in .env)")
         return 1
 
     print("=== Token (JWT claims, no secret printed) ===")

@@ -76,7 +76,7 @@
 | `run_agent.py` | Главный автономный агент |
 | `run_paper.py` | Paper-сессия |
 | `run_dashboard.py` | Streamlit |
-| `role2_market` (CLI) | ALGOPACK / ISS bus (`python -m role2_market`) |
+| `moex_market` (CLI) | ALGOPACK / ISS bus (`python -m moex_market`) |
 | `scripts/smoke_test.py` | Быстрая проверка окружения |
 
 ## Связь с ArenaGo

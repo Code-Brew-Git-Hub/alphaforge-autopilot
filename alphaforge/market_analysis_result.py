@@ -12,8 +12,8 @@ from alphaforge.core.schemas import (
 
 
 @dataclass
-class Role2Result:
-    """Output bundle from Role2Pipeline (shared to avoid import cycles with role2_export)."""
+class MarketAnalysisResult:
+    """Output bundle from MarketAnalysisPipeline (shared to avoid import cycles with bus_snapshot_export)."""
 
     features: List[FeatureSet]
     opportunities: List[Opportunity]

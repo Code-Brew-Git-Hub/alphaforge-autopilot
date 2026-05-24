@@ -1,4 +1,4 @@
-# Opportunities (Role 2)
+# Opportunities (MOEX market data)
 
 Поиск и ранжирование возможностей: Alpha Score, preservation, guards, thesis.
 

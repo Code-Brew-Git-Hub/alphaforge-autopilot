@@ -19,7 +19,7 @@ dependencies = [
 dev = ["pytest>=8.0.0"]
 
 [project.scripts]
-role2 = "role2_market.cli:main"
+moex-market = "moex_market.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

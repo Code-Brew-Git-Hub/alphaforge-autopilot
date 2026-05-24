@@ -25,7 +25,7 @@
 | Требование | Статус | Реализация |
 |------------|--------|------------|
 | polza.ai (LLM) | ✅ | `alphaforge/ai/`, опционально, вне critical path |
-| ALGOPACK | ✅ | `role2_market/algopack_client.py`, [ALGOPACK.md](ALGOPACK.md) |
+| ALGOPACK | ✅ | `moex_market/algopack_client.py`, [ALGOPACK.md](ALGOPACK.md) |
 
 ## Дисквалификация — контроль
 
@@ -53,15 +53,15 @@
 
 ## Реализованные доработки
 
-1. `AgentLoop` вызывает `alphaforge.role2_pipeline.Role2Pipeline` (fallback — legacy scoring).
+1. `AgentLoop` вызывает `alphaforge.market_analysis_pipeline.MarketAnalysisPipeline` (fallback — legacy scoring).
 2. `DrawdownTracker` + реальный `daily_drawdown` в heat meter, turnover hint и risk firewall.
 3. `WashTradeTracker` сохраняется в `trading_core_state.json` (checkpoint v2).
-4. CLI-пакет `role2_market` использует `Role2BusPipeline` (alias `Role2Pipeline`).
+4. CLI-пакет `moex_market` использует `MoexBusPipeline` (отдельно от `MarketAnalysisPipeline` в alphaforge).
 
 ## Проверка
 
 ```bash
 python -m pytest tests/ -q
 python run_agent.py --mode mock --cycles 3 --interval 0
-python -m role2_market --data-source auto --universe SBER GAZP --print
+python -m moex_market --data-source auto --universe SBER GAZP --print
 ```

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from role2_market.models import AlgopackMetrics, CandleBar
+from moex_market.models import AlgopackMetrics, CandleBar
 
 
 @runtime_checkable
 class MarketDataClient(Protocol):
-    """Minimal market data surface for Role 2 analyzers."""
+    """Minimal market data surface for MOEX market data analyzers."""
 
     def fetch_candles(self, secid: str, limit: int | None = None) -> list[CandleBar]: ...
 

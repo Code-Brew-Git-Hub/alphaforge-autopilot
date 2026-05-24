@@ -27,6 +27,7 @@ def main() -> None:
             broker=broker,
             storage=storage,
             config=AgentLoopConfig(mode="mock", max_cycles=1, cycle_interval_seconds=0),
+            configs=configs,
         )
         trace = loop.run_cycle()
         assert isinstance(trace, DecisionTrace)

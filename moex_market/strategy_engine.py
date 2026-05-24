@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from role2_market.models import (
+from moex_market.models import (
   Opportunity,
-  Role2Input,
+  MarketRunInput,
   StrategyAssignment,
   StrategyId,
 )
@@ -14,7 +14,7 @@ class StrategyEngine:
   def build_plan(
     self,
     opportunities: list[Opportunity],
-    role_input: Role2Input,
+    role_input: MarketRunInput,
   ) -> list[StrategyAssignment]:
     if not opportunities:
       return []

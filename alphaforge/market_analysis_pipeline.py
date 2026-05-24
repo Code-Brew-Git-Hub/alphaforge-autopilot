@@ -22,8 +22,8 @@ from alphaforge.market.universe_scanner import UniverseScanner
 from alphaforge.market.volatility_shock import VolatilityShockDetector
 from alphaforge.opportunities.radar import OpportunityRadar
 from alphaforge.opportunities.ranking import OpportunityRanking
-from alphaforge.role2_export import export_role2_snapshot
-from alphaforge.role2_result import Role2Result
+from alphaforge.bus_snapshot_export import export_bus_snapshot
+from alphaforge.market_analysis_result import MarketAnalysisResult
 from alphaforge.strategies.breakout import BreakoutStrategy
 from alphaforge.strategies.council import StrategyCouncil
 from alphaforge.strategies.defensive_exit import DefensiveExitStrategy
@@ -34,8 +34,8 @@ from alphaforge.strategies.quarantine import StrategyQuarantine
 from alphaforge.strategies.trend_pullback import TrendPullbackStrategy
 
 
-class Role2Pipeline:
-    """Role 2 orchestrator: market -> opportunities -> strategy council."""
+class MarketAnalysisPipeline:
+    """MOEX market data orchestrator: market -> opportunities -> strategy council."""
 
     def __init__(self, configs: Dict[str, Dict[str, Any]], bus_dir: str = "bus") -> None:
         universe = configs.get("universe", {})
@@ -93,7 +93,7 @@ class Role2Pipeline:
         portfolio: PortfolioState | None = None,
         cycle_id: str | None = None,
         export_bus: bool = True,
-    ) -> Role2Result:
+    ) -> MarketAnalysisResult:
         portfolio = portfolio or PortfolioState(cash=0, total_value=0)
         instruments = self._scanner.scan(snapshot)
         expected_symbols = [inst.symbol for inst in instruments]
@@ -144,7 +144,7 @@ class Role2Pipeline:
             leaders = self._sector_rotation.leading_sectors(sector_scores)
             rejections.append(f"sector_leaders={leaders}")
 
-        result = Role2Result(
+        result = MarketAnalysisResult(
             features=features,
             opportunities=ranked,
             council_decisions=council,
@@ -164,7 +164,7 @@ class Role2Pipeline:
         )
 
         if export_bus and cycle_id:
-            export_role2_snapshot(result, cycle_id, bus_dir=self._bus_dir)
+            export_bus_snapshot(result, cycle_id, bus_dir=self._bus_dir)
         return result
 
     @staticmethod

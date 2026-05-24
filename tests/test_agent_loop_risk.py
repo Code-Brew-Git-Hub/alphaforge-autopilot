@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from alphaforge.brokers.mock import MockBroker
@@ -14,6 +15,10 @@ from alphaforge.core.schemas import (
 )
 from alphaforge.execution.engine import ExecutionEngineConfig
 from alphaforge.memory.storage import build_storage
+
+
+def _main_session_utc() -> datetime:
+    return datetime(2026, 5, 24, 8, 0, tzinfo=timezone.utc)  # 11:00 MSK
 
 
 def _opportunity(symbol: str = "SBER", alpha: float = 80.0) -> Opportunity:
@@ -53,6 +58,7 @@ def test_plan_and_check_uses_latest_prices(tmp_path: Path):
         {"SBER": 200.0},
         daily_drawdown=0.0,
         turnover_state=loop.turnover_state,
+        as_of=_main_session_utc(),
     )
     assert risk.checks["market_price"] == "PASS"
     assert decision.price == 200.0
@@ -94,6 +100,7 @@ def test_plan_and_check_rejects_excessive_exposure(tmp_path: Path):
         {"SBER": 100.0},
         daily_drawdown=0.0,
         turnover_state=loop.turnover_state,
+        as_of=_main_session_utc(),
     )
     assert risk.approved is False
     assert risk.checks.get("total_exposure") == "FAIL"
@@ -119,6 +126,7 @@ def test_plan_and_check_blocks_execution_safe_mode(tmp_path: Path):
         {"SBER": 100.0},
         daily_drawdown=0.0,
         turnover_state=loop.turnover_state,
+        as_of=_main_session_utc(),
     )
     assert decision.action == TradeAction.HOLD
     assert risk.checks.get("execution") == "SAFE_MODE"

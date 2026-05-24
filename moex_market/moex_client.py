@@ -5,9 +5,9 @@ from typing import Any
 
 import httpx
 
-from role2_market.config import settings
-from role2_market.iss_tables import parse_iss_table
-from role2_market.models import CandleBar
+from moex_market.config import settings
+from moex_market.iss_tables import parse_iss_table
+from moex_market.models import CandleBar
 
 
 class MoexIssClient:

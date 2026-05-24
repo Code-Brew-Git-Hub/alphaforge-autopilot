@@ -5,10 +5,10 @@ from typing import Any
 
 import httpx
 
-from role2_market.config import settings
-from role2_market.iss_tables import parse_iss_table
-from role2_market.models import AlgopackMetrics, CandleBar
-from role2_market.moex_client import MoexIssClient
+from moex_market.config import settings
+from moex_market.iss_tables import parse_iss_table
+from moex_market.models import AlgopackMetrics, CandleBar
+from moex_market.moex_client import MoexIssClient
 
 
 class AlgopackClient(MoexIssClient):
@@ -24,8 +24,8 @@ class AlgopackClient(MoexIssClient):
         key = (api_key or settings.algopack_api_key or "").strip()
         if not key:
             raise ValueError(
-                "ALGOPACK API key is required. Set algopack_api_key in configs/role2.yaml "
-                "or ALGOPACK_API_KEY / MOEX_ROLE2_ALGOPACK_API_KEY in the environment"
+                "ALGOPACK API key is required. Set algopack_api_key in configs/market_data.yaml "
+                "or ALGOPACK_API_KEY / MOEX_MARKET_ALGOPACK_API_KEY in the environment"
             )
         super().__init__(
             base_url=base_url or settings.algopack_base_url,

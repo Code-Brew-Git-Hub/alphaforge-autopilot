@@ -1,4 +1,4 @@
-from role2_market.universe import COMPETITION_TICKERS, load_competition_universe
+from moex_market.universe import COMPETITION_TICKERS, load_competition_universe
 
 
 def test_competition_universe_has_20_tickers():

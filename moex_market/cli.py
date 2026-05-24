@@ -4,17 +4,17 @@ import argparse
 import json
 from pathlib import Path
 
-from role2_market.market_analyzer import MarketAnalyzer
-from role2_market.models import Role2Input
-from role2_market.pipeline import Role2Pipeline
+from moex_market.market_analyzer import MarketAnalyzer
+from moex_market.models import MarketRunInput
+from moex_market.pipeline import MoexBusPipeline
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Role 2: Market / Opportunities / Strategies")
+    parser = argparse.ArgumentParser(description="MOEX market data: Market / Opportunities / Strategies")
     parser.add_argument(
         "--input",
         type=Path,
-        help="Optional JSON input (bus/role2_input.json or custom path)",
+        help="Optional JSON input (bus/market_run_input.json or custom path)",
     )
     parser.add_argument(
         "--universe",
@@ -36,16 +36,16 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    role_input = Role2Input()
+    role_input = MarketRunInput()
     if args.input and args.input.exists():
-        role_input = Role2Pipeline.load_input(args.input)
+        role_input = MoexBusPipeline.load_input(args.input)
     if args.universe:
         role_input.universe = args.universe
     if args.run_id:
         role_input.run_id = args.run_id
 
     analyzer = MarketAnalyzer(data_source=args.data_source) if args.data_source else None
-    pipeline = Role2Pipeline(analyzer=analyzer) if analyzer else Role2Pipeline()
+    pipeline = MoexBusPipeline(analyzer=analyzer) if analyzer else MoexBusPipeline()
     plan = pipeline.run(role_input)
     if args.print_json:
         print(json.dumps(plan.model_dump(mode="json"), ensure_ascii=False, indent=2))
