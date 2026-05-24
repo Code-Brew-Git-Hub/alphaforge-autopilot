@@ -65,6 +65,10 @@ class Role2Pipeline:
         self._top_opportunities = int(strategies_cfg.get("top_opportunities", 10))
         self._top_council = int(strategies_cfg.get("top_council", 5))
 
+    @property
+    def universe_symbols(self) -> list[str]:
+        return sorted(self._scanner.allowed_symbols)
+
     @staticmethod
     def _build_strategies(raw: Dict[str, Any]) -> list:
         defaults = {

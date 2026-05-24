@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from pydantic import Field, field_validator
 
 from alphaforge.ai.context_builder import build_trading_context
-from alphaforge.ai.json_validator import JSONValidator
+from alphaforge.ai.json_validator import JSONValidator, extract_json_text
 from alphaforge.ai.prompt_templates import trading_decision_prompt
 from alphaforge.ai.provider_router import LLMProviderRouter
 from alphaforge.core.schemas import (
@@ -43,18 +42,6 @@ class LLMTradeProposal(StrictModel):
         if isinstance(value, float):
             return int(value)
         return value
-
-
-def _extract_json_text(content: str) -> str:
-    text = content.strip()
-    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
-    if fence:
-        return fence.group(1).strip()
-    start = text.find("{")
-    end = text.rfind("}")
-    if start >= 0 and end > start:
-        return text[start : end + 1]
-    return text
 
 
 class LLMTradingAdvisor:
@@ -101,7 +88,7 @@ class LLMTradingAdvisor:
             error = llm_result.error or "Empty or failed LLM response"
             return None, llm_result.model_copy(update={"error": error})
 
-        ok, proposal, err = self.validator.validate_model(_extract_json_text(llm_result.content), LLMTradeProposal)
+        ok, proposal, err = self.validator.validate_model(extract_json_text(llm_result.content), LLMTradeProposal)
         if not ok or proposal is None:
             llm_result = llm_result.model_copy(
                 update={

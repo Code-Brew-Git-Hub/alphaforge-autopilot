@@ -46,11 +46,13 @@ def test_plan_and_check_uses_latest_prices(tmp_path: Path):
         AgentLoopConfig(mode="mock", max_position_size=0.25, max_total_exposure=0.90),
     )
     portfolio = PortfolioState(cash=500_000, total_value=1_000_000, positions=[])
-    decision, risk = loop._plan_and_check(
+    decision, risk = loop.trade_engine._plan_and_check(
         portfolio,
         [_opportunity()],
         "cycle-test",
         {"SBER": 200.0},
+        daily_drawdown=0.0,
+        turnover_state=loop.turnover_state,
     )
     assert risk.checks["market_price"] == "PASS"
     assert decision.price == 200.0
@@ -85,11 +87,13 @@ def test_plan_and_check_rejects_excessive_exposure(tmp_path: Path):
             ),
         ],
     )
-    decision, risk = loop._plan_and_check(
+    decision, risk = loop.trade_engine._plan_and_check(
         portfolio,
         [_opportunity()],
         "cycle-test",
         {"SBER": 100.0},
+        daily_drawdown=0.0,
+        turnover_state=loop.turnover_state,
     )
     assert risk.approved is False
     assert risk.checks.get("total_exposure") == "FAIL"
@@ -108,11 +112,13 @@ def test_plan_and_check_blocks_execution_safe_mode(tmp_path: Path):
     )
     loop.execution.safe_mode_remaining_cycles = 2
     portfolio = PortfolioState(cash=500_000, total_value=1_000_000, positions=[])
-    decision, risk = loop._plan_and_check(
+    decision, risk = loop.trade_engine._plan_and_check(
         portfolio,
         [_opportunity()],
         "cycle-test",
         {"SBER": 100.0},
+        daily_drawdown=0.0,
+        turnover_state=loop.turnover_state,
     )
     assert decision.action == TradeAction.HOLD
     assert risk.checks.get("execution") == "SAFE_MODE"

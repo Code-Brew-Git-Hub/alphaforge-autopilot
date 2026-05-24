@@ -10,12 +10,12 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT))
 
+from alphaforge.brokers.factory import build_broker, resolve_competition_stage, resolve_run_mode
 from alphaforge.core.agent_loop import AgentLoop, AgentLoopConfig
 from alphaforge.core.config import ConfigLoader, load_env_file, resolve_data_dir
 from alphaforge.core.logger import setup_logging
 from alphaforge.core.schemas import TradeAction
 from alphaforge.memory.storage import build_storage
-from run_agent import _resolve_competition_stage, _resolve_run_mode, build_broker
 
 _log = logging.getLogger("diagnose_hold")
 
@@ -59,7 +59,7 @@ def main() -> None:
 
     load_env_file()
     configs = ConfigLoader().load_all()
-    mode = _resolve_run_mode(args.mode, configs)
+    mode = resolve_run_mode(args.mode, configs)
     if mode == "sandbox" and not os.getenv("SANDBOX_API_KEY"):
         raise SystemExit("SANDBOX_API_KEY missing — copy .env.example to .env and set the key.")
 
@@ -68,7 +68,7 @@ def main() -> None:
     os.environ.setdefault("ALPHAFORGE_DATA_DIR", str(data_dir))
     storage = build_storage(data_dir)
     broker = build_broker(mode, configs)
-    stage = _resolve_competition_stage(configs)
+    stage = resolve_competition_stage(configs)
     app = configs.get("app", {})
     cfg = AgentLoopConfig(
         mode=mode,
@@ -81,13 +81,13 @@ def main() -> None:
         min_reward_risk=configs.get("risk_constitution", {}).get("min_reward_risk", 1.25),
         turnover_target_rub=configs.get("competition", {}).get("turnover_target_rub", 10_000_000),
     )
-    agent = AgentLoop.build_llm_router_from_configs(configs)
+    llm_router = AgentLoop.build_llm_router_from_configs(configs)
     loop = AgentLoop(
         broker=broker,
         storage=storage,
         config=cfg,
         configs=configs,
-        llm_router=agent,
+        llm_router=llm_router,
     )
     loop.config.max_cycles = 1
 
