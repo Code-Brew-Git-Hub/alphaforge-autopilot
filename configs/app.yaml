@@ -3,7 +3,7 @@
 # cycle_interval_seconds: pause between agent cycles; increase if ArenaGo rate-limits (e.g. 30–60).
 app_name: AlphaForge Autopilot
 mode: sandbox
-cycle_interval_seconds: 10
+cycle_interval_seconds: 10  # Заменить на 60, чтобы не тратить много запросов в Polza.ai
 max_cycles: null
 storage_root: /data
 local_storage_root: ./storage
