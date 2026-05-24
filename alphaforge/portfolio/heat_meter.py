@@ -25,11 +25,11 @@ class PortfolioHeatMeter:
         if correlation_pressure > 0.7:
             reasons.append("Высокая корреляционная нагрузка")
         mode = RiskMode.NORMAL
-        if heat >= 85:
+        if heat >= 90:
             mode = RiskMode.LOCKDOWN
-        elif heat >= 65:
+        elif heat >= 72:
             mode = RiskMode.DEFENSE
-        elif heat <= 35 and daily_drawdown >= -0.005:
+        elif heat <= 40 and daily_drawdown >= -0.005:
             mode = RiskMode.OPPORTUNITY
         return PortfolioHeat(
             heat_score=round(heat, 2),

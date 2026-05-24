@@ -57,7 +57,7 @@ class RiskFirewall:
                 reasons.append("Risk/reward ниже Risk Constitution")
             else:
                 checks["risk_reward"] = "PASS"
-            if self.constitution.block_low_liquidity and opportunity.capital_preservation_score < 35:
+            if self.constitution.block_low_liquidity and opportunity.capital_preservation_score < 28:
                 checks["capital_preservation"] = "FAIL"
                 reasons.append("Низкая capital preservation score")
             else:

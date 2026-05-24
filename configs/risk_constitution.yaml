@@ -3,7 +3,7 @@ max_position_size: 0.20
 max_total_exposure: 0.85
 max_daily_drawdown: 0.03
 max_total_drawdown: 0.10
-min_reward_risk: 1.50
+min_reward_risk: 1.25
 require_stop_loss: true
 max_orders_per_cycle: 3
 max_trades_per_day: 80

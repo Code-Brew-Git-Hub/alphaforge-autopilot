@@ -14,8 +14,8 @@ strategies:
   defensive_exit:
     enabled: true
     weight: 1.0
-confidence_threshold: 0.60
-min_alpha: 62.0
-min_preservation: 35.0
+confidence_threshold: 0.52
+min_alpha: 55.0
+min_preservation: 28.0
 top_opportunities: 10
 top_council: 5

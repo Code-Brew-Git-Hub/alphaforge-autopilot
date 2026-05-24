@@ -25,7 +25,10 @@ def trading_decision_prompt(context: dict) -> str:
         "- Если в контексте есть algopack_metrics (MOEX Super Candles): trade_disbalance "
         "(поток покупок/продаж), buy_value_share, ob_imbalance_vol, spread_bbo — "
         "сверяй с action_candidate и council; сильный дисбаланс в сторону сделки усиливает аргумент.\n"
-        "- При сомнении или LOCKDOWN — HOLD.\n\n"
+        "- При risk_mode LOCKDOWN — только HOLD.\n"
+        "- При NORMAL/OPPORTUNITY: если algorithm_recommendation.portfolio_brain_buy задан "
+        "и тикер не blocked — предпочти BUY (quantity из подсказки или ~10% cash по цене).\n"
+        "- HOLD, если нет сигнала council BUY и нет незаблокированной opportunity с action_candidate BUY.\n\n"
         "Формат ответа:\n"
         '{"action":"HOLD","symbol":null,"quantity":0,"reason":"...","confidence":0.5}\n\n'
         f"Контекст:\n{context}"
