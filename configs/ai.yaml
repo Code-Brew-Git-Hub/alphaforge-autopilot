@@ -21,8 +21,8 @@ budget_limit_rub: 6000
 low_balance_llm:
   enabled: true
   threshold_rub: 300
-  provider: openrouter
-  model: meta-llama/llama-3.3-70b
-  base_url: https://openrouter.ai/api/v1
-  api_key_env: OPENROUTER_API_KEY
+  provider: polza
+  model: z-ai/glm-4.7-flash
+  base_url: https://polza.ai/api/v1
+  api_key_env: POLZA_API_KEY
 allowed_commercial_license_required: true
