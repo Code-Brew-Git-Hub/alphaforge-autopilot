@@ -41,6 +41,23 @@ def chat_completions_url(base_url: str) -> str:
     return f"{base}/v1/chat/completions"
 
 
+def balance_url(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    if base.endswith("/v1"):
+        return f"{base}/balance"
+    return f"{base}/v1/balance"
+
+
+def parse_balance_amount(payload: dict[str, Any]) -> float | None:
+    raw = payload.get("amount")
+    if raw is None:
+        return None
+    try:
+        return float(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def _coerce_text(value: Any) -> str:
     if value is None:
         return ""
@@ -117,6 +134,24 @@ class PolzaClient:
     def __init__(self, config: PolzaClientConfig | None = None) -> None:
         self.config = config or PolzaClientConfig()
         self.api_key = os.getenv(self.config.api_key_env)
+
+    def fetch_balance_rub(self) -> tuple[float | None, str | None]:
+        if not self.api_key:
+            return None, "Missing POLZA_API_KEY"
+        try:
+            with httpx.Client(timeout=min(self.config.timeout_seconds, 10.0)) as client:
+                response = client.get(
+                    balance_url(self.config.base_url),
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                )
+                response.raise_for_status()
+                payload: dict[str, Any] = response.json()
+            balance = parse_balance_amount(payload)
+            if balance is None:
+                return None, f"Unexpected balance payload: {payload!r}"
+            return balance, None
+        except Exception as exc:  # noqa: BLE001 - balance probe must not break trading loop.
+            return None, str(exc)
 
     def complete(self, prompt: str, task_type: str = "generic") -> LLMResult:
         if not self.api_key:

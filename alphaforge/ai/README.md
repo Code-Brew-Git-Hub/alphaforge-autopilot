@@ -1,6 +1,6 @@
 # AI
 
-LLM-слой: provider router, Polza/OpenRouter, budget guard, промпты, JSON validator, fallback.
+LLM-слой: provider router, Polza/OpenRouter, budget guard (`/v1/balance`), переключение на запасную модель при низком остатке Polza (`low_balance_llm` в `ai.yaml`), промпты, JSON validator, fallback.
 
 ## Торговое решение
 

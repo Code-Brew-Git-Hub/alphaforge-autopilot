@@ -11,5 +11,18 @@ timeout_seconds: 8
 trading_timeout_seconds: 30
 estimated_cost_rub: 1
 fallback_enabled: true
+# Реальный остаток Polza: GET /api/v1/balance (кэш balance_refresh_seconds).
+# budget_limit_rub — только запасной лимит, если balance API недоступен.
+use_polza_balance: true
+balance_refresh_seconds: 30
+min_balance_rub: 1
 budget_limit_rub: 6000
+# При остатке Polza ниже threshold_rub — переключение на запасной провайдер/модель.
+low_balance_llm:
+  enabled: true
+  threshold_rub: 300
+  provider: openrouter
+  model: meta-llama/llama-3.3-70b
+  base_url: https://openrouter.ai/api/v1
+  api_key_env: OPENROUTER_API_KEY
 allowed_commercial_license_required: true

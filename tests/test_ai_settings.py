@@ -27,3 +27,21 @@ def test_build_llm_router_disabled_by_default():
     result = router.complete("hello", task_type="test")
     assert result.fallback_used
     assert result.provider == "fallback"
+
+
+def test_resolve_low_balance_llm_from_yaml():
+    settings = resolve_ai_settings(
+        {
+            "ai": {
+                "low_balance_llm": {
+                    "enabled": True,
+                    "threshold_rub": 300,
+                    "provider": "openrouter",
+                    "model": "openai/gpt-4o-mini",
+                }
+            }
+        }
+    )
+    assert settings.low_balance_llm.enabled is True
+    assert settings.low_balance_llm.threshold_rub == 300.0
+    assert settings.low_balance_llm.model == "openai/gpt-4o-mini"
