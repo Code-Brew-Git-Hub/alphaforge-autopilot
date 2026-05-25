@@ -15,5 +15,10 @@ class ScenarioSimulator:
         return round(base, 5)
 
     def risk_reward(self, features: FeatureSet, expected_return: float) -> float:
-        risk = max(0.003, features.volatility)
-        return round(max(0.5, abs(expected_return) / risk), 2)
+        risk = max(0.006, features.volatility, features.spread_bps / 25_000)
+        reward = max(
+            abs(expected_return),
+            1.0 + features.return_5 * 40,
+            features.momentum_score * 0.5 + features.trend_score * 0.3,
+        )
+        return round(min(10.0, max(0.5, reward / risk)), 2)

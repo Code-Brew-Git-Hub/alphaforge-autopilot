@@ -2,6 +2,7 @@ from alphaforge.core.schemas import FeatureSet, MarketRegimeName, Opportunity, T
 from alphaforge.market.feature_engine import FeatureEngine
 from alphaforge.opportunities.alpha_score import AlphaScore
 from alphaforge.opportunities.guards import OpportunityGuards
+from alphaforge.opportunities.scenario_simulator import ScenarioSimulator
 from alphaforge.strategies.council import StrategyCouncil
 from alphaforge.strategies.health import StrategyHealthScore
 from alphaforge.strategies.momentum import MomentumStrategy
@@ -52,6 +53,37 @@ def test_council_rejects_blocked_opportunity():
     )
     decision = council.decide([opp], {"SBER": _feature()}, top_n=1)[0]
     assert decision.final_action == TradeAction.REJECT
+
+
+def test_scenario_simulator_risk_reward_for_flat_sandbox_features():
+    fs = _feature(return_5=0.0, momentum_score=0.5, trend_score=0.5, volatility=0.0001)
+    sim = ScenarioSimulator()
+    rr = sim.risk_reward(fs, sim.expected_return(fs))
+    assert rr >= 1.25
+
+
+def test_feature_engine_liquidity_log_scale_for_sandbox_volumes():
+    from alphaforge.core.schemas import Candle
+    from alphaforge.core.clock import utc_now
+
+    now = utc_now()
+    candles = [
+        Candle(
+            symbol="SBER",
+            timestamp=now,
+            open=280.0,
+            high=281.0,
+            low=279.0,
+            close=280.0 + i * 0.1,
+            volume=10_000.0,
+        )
+        for i in range(8)
+    ]
+    features = FeatureEngine().build({"SBER": candles})
+    assert len(features) == 1
+    assert features[0].liquidity_score >= 0.5
+    guard = OpportunityGuards().evaluate(features[0])
+    assert not any(flag.startswith("liquidity_trap") for flag in guard.flags)
 
 
 def test_feature_engine_sparse_marks_no_trade():

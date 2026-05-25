@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import statistics
 from typing import Dict, List
 
@@ -10,6 +11,15 @@ class FeatureEngine:
     """Compute per-symbol features from OHLCV candles (no heavy ML)."""
 
     MIN_BARS = 6
+
+    @staticmethod
+    def _liquidity_score(volumes: list[float]) -> float:
+        """Log-scale liquidity; works for MOEX-sized volumes and sandbox trade lots."""
+        if not volumes:
+            return 0.0
+        window = volumes[-20:] if len(volumes) >= 20 else volumes
+        avg = statistics.mean(window[-5:])
+        return max(0.0, min(1.0, math.log10(avg + 1) / 7))
 
     def build(self, candles_by_symbol: Dict[str, List[Candle]]) -> List[FeatureSet]:
         features: List[FeatureSet] = []
@@ -62,7 +72,7 @@ class FeatureEngine:
         vol_hist = volumes[-6:-1]
         volume_ratio = volumes[-1] / (sum(vol_hist) / len(vol_hist)) if vol_hist and sum(vol_hist) else 1.0
         spread_bps = self._estimate_spread_bps(candles[-1])
-        liquidity = max(0.0, min(1.0, statistics.mean(volumes[-5:]) / 1_000_000))
+        liquidity = self._liquidity_score(volumes)
         regime = self._infer_regime(ret5, volatility, volume_ratio)
         return FeatureSet(
             symbol=symbol,

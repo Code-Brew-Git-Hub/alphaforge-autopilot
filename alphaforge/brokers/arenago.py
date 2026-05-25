@@ -194,22 +194,17 @@ class ArenaGoBroker(BrokerAdapter):
                 last_price = float(series_sorted[-1].get("price") or latest.get(symbol, 0.0))
                 if last_price > 0:
                     latest[symbol] = last_price
-                points: List[float] = []
-                for row in series_sorted:
-                    p = float(row.get("price") or 0.0)
-                    if p > 0:
-                        points.append(p)
-                if not points and latest.get(symbol, 0) > 0:
-                    points = [latest[symbol]]
-                if not points:
-                    points = [100.0]
+                rows_for_bars = series_sorted[-20:]
                 bar: List[Candle] = []
-                prev = points[0]
-                for idx, close in enumerate(points[-20:]):
-                    open_ = prev
+                prev_close = float(rows_for_bars[0].get("price") or 0.0) or float(latest.get(symbol) or 100.0)
+                for idx, row in enumerate(rows_for_bars):
+                    close = float(row.get("price") or 0.0)
+                    if close <= 0:
+                        close = prev_close
+                    open_ = prev_close
                     high = max(open_, close) * 1.002
                     low = min(open_, close) * 0.998
-                    ts = now - timedelta(minutes=20 - idx)
+                    ts = now - timedelta(minutes=len(rows_for_bars) - idx)
                     bar.append(
                         Candle(
                             symbol=symbol,
@@ -218,10 +213,10 @@ class ArenaGoBroker(BrokerAdapter):
                             high=round(high, 4),
                             low=round(low, 4),
                             close=round(close, 4),
-                            volume=float(series_sorted[-1].get("quantity", 1) or 1),
+                            volume=float(row.get("quantity", 1) or 1),
                         )
                     )
-                    prev = close
+                    prev_close = close
                 candles[symbol] = bar
             else:
                 px = float(latest.get(symbol) or 100.0)
@@ -240,7 +235,7 @@ class ArenaGoBroker(BrokerAdapter):
                             high=round(high, 4),
                             low=round(low, 4),
                             close=round(close, 4),
-                            volume=10_000.0,
+                            volume=100_000.0,
                         )
                     )
                 candles[symbol] = flat
