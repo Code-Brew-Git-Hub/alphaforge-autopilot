@@ -332,6 +332,13 @@ class ArenaGoBroker(BrokerAdapter):
             status = OrderStatus.REJECTED
             if "MARKET CLOSED" in msg.upper():
                 status = OrderStatus.REJECTED
+            logger.warning(
+                "ArenaGo rejected order %s %s x%s: %s",
+                order.side,
+                order.symbol,
+                order.quantity,
+                msg,
+            )
             return OrderResult(
                 client_order_id=order.client_order_id,
                 broker_order_id=order.client_order_id,
@@ -342,6 +349,14 @@ class ArenaGoBroker(BrokerAdapter):
                 message=msg,
             )
         if response.status_code >= 400:
+            logger.warning(
+                "ArenaGo HTTP %s for order %s %s x%s: %s",
+                response.status_code,
+                order.side,
+                order.symbol,
+                order.quantity,
+                body,
+            )
             return OrderResult(
                 client_order_id=order.client_order_id,
                 broker_order_id=order.client_order_id,

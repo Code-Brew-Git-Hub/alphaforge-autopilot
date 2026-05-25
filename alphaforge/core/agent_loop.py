@@ -274,7 +274,19 @@ class AgentLoop:
             drawdown=self.drawdown_tracker,
             wash_tracker=self.wash_tracker,
         )
-        logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
+        if order_result is not None:
+            logger.info(
+                "Finished cycle %s: decision=%s order=%s %s x%s status=%s msg=%s",
+                cycle_id,
+                trade_decision.action,
+                order_result.side,
+                order_result.symbol,
+                order_result.requested_quantity,
+                order_result.status,
+                (order_result.message or "")[:200],
+            )
+        else:
+            logger.info("Finished cycle %s: %s", cycle_id, trade_decision.action)
         return trace
 
     def _attach_llm_explanation(self, trace: DecisionTrace) -> DecisionTrace:

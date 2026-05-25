@@ -121,6 +121,16 @@ def main() -> None:
         if llm.content:
             print(f"  content={llm.content[:500]}")
 
+    order = trace.order_result
+    print("\n--- order execution ---")
+    if order is None:
+        print("  (no order submitted — risk not approved, HOLD, or zero quantity)")
+    else:
+        print(f"  status={order.status} side={order.side} symbol={order.symbol}")
+        print(f"  requested={order.requested_quantity} filled={order.filled_quantity}")
+        if order.message:
+            print(f"  message={order.message}")
+
     if trace.market_snapshot and getattr(trace.market_snapshot, "source", None):
         print(f"\n--- market source: {trace.market_snapshot.source} ---")
 

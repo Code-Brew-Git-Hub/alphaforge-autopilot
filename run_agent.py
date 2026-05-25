@@ -72,7 +72,7 @@ def main() -> None:
         polza_key = llm_router.polza.api_key
         _log.info(
             "LLM enabled provider=%s model=%s controls_trading=%s polza_key=%s",
-            llm_router.provider,
+            llm_router.primary_provider,
             llm_router.polza.config.model,
             ai.controls_trading,
             f"set(len={len(polza_key)})" if polza_key else "MISSING",

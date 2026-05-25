@@ -66,6 +66,7 @@ class LLMTradingAdvisor:
         turnover_state: TurnoverState,
         algorithm_hint: dict[str, Any] | None = None,
         algopack_by_symbol: dict[str, dict[str, Any]] | None = None,
+        max_position_size: float = 0.20,
     ) -> tuple[TradeDecision | None, LLMResult]:
         context = build_trading_context(
             portfolio=portfolio,
@@ -99,9 +100,30 @@ class LLMTradingAdvisor:
             )
             return None, llm_result
 
-        decision = self._proposal_to_decision(cycle_id, proposal, portfolio, latest_prices, allowed_symbols)
+        decision = self._proposal_to_decision(
+            cycle_id,
+            proposal,
+            portfolio,
+            latest_prices,
+            allowed_symbols,
+            max_position_size=max_position_size,
+        )
         reason = f"[LLM conf={proposal.confidence:.2f}] {proposal.reason}"
         return decision.model_copy(update={"reason": reason}), llm_result
+
+    @staticmethod
+    def _cap_buy_quantity(
+        quantity: int,
+        price: float,
+        portfolio: PortfolioState,
+        *,
+        max_position_size: float,
+    ) -> int:
+        if price <= 0 or quantity <= 0:
+            return 0
+        max_by_cash = int(portfolio.cash / price)
+        max_by_position = max(1, int((portfolio.total_value * max_position_size) / price))
+        return max(0, min(quantity, max_by_cash, max_by_position))
 
     @staticmethod
     def _proposal_to_decision(
@@ -110,6 +132,8 @@ class LLMTradingAdvisor:
         portfolio: PortfolioState,
         latest_prices: dict[str, float],
         allowed_symbols: list[str],
+        *,
+        max_position_size: float = 0.20,
     ) -> TradeDecision:
         action = TradeAction(str(proposal.action))
         symbol = (proposal.symbol or "").strip().upper() or None
@@ -136,8 +160,20 @@ class LLMTradingAdvisor:
                 reason=f"No price for {symbol}",
             )
 
-        if action in {TradeAction.BUY, TradeAction.ADD} and quantity <= 0:
-            return TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="LLM BUY without quantity")
+        if action in {TradeAction.BUY, TradeAction.ADD}:
+            if quantity <= 0:
+                return TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="LLM BUY without quantity")
+            capped = LLMTradingAdvisor._cap_buy_quantity(
+                quantity, price, portfolio, max_position_size=max_position_size
+            )
+            if capped <= 0:
+                return TradeDecision(
+                    cycle_id=cycle_id,
+                    action=TradeAction.HOLD,
+                    reason=f"LLM BUY {symbol} capped to 0 (cash/position limits)",
+                )
+            if capped < quantity:
+                quantity = capped
 
         if action in {TradeAction.SELL, TradeAction.REDUCE, TradeAction.CLOSE}:
             held = next((p for p in portfolio.positions if p.symbol == symbol), None)

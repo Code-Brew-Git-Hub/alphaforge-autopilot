@@ -182,6 +182,7 @@ class TradeDecisionEngine:
                 turnover_state=turnover_state,
                 algorithm_hint=algorithm_hint,
                 algopack_by_symbol=algopack_metrics,
+                max_position_size=self.config.max_position_size,
             )
             self.ai_audit.record(llm_result, prompt_summary="trading_decision")
             if llm_decision is not None:

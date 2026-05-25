@@ -92,6 +92,30 @@ def test_trading_advisor_parses_lowercase_action():
     assert decision.action == TradeAction.BUY
 
 
+def test_trading_advisor_caps_oversized_buy_quantity():
+    payload = json.dumps(
+        {"action": "BUY", "symbol": "LKOH", "quantity": 5000, "reason": "big", "confidence": 0.9}
+    )
+    advisor = LLMTradingAdvisor(_StubRouter(payload))
+    portfolio = PortfolioState(cash=100_000, total_value=1_000_000, positions=[])
+    decision, _ = advisor.decide(
+        cycle_id="c1",
+        portfolio=portfolio,
+        opportunities=[_sample_opportunity()],
+        council_decisions=[],
+        latest_prices={"LKOH": 5000.0},
+        allowed_symbols=["LKOH"],
+        risk_mode=RiskMode.NORMAL,
+        daily_drawdown=0.0,
+        portfolio_heat=0.0,
+        turnover_state=TurnoverState(),
+        max_position_size=0.20,
+    )
+    assert decision is not None
+    assert decision.action == TradeAction.BUY
+    assert decision.quantity == 20
+
+
 def test_trading_advisor_invalid_symbol_becomes_hold():
     payload = json.dumps(
         {"action": "BUY", "symbol": "FAKE", "quantity": 5, "reason": "x", "confidence": 0.5}

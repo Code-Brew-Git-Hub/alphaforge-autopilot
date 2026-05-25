@@ -17,6 +17,15 @@ class WhatIfPortfolioSimulator:
                 reasons=["No buy-side change requested"],
             )
         price = float(decision.price or 0.0)
+        if price <= 0:
+            return WhatIfResult(
+                approved=False,
+                projected_cash=portfolio.cash,
+                projected_total_exposure=portfolio_metrics(portfolio).total_exposure,
+                projected_position_weight=0.0,
+                projected_positions_count=portfolio_metrics(portfolio).positions_count,
+                reasons=["Нет цены для оценки покупки"],
+            )
         value = max(0.0, float(decision.quantity) * price)
         projected_cash = float(portfolio.cash) - value
         total_value = max(float(portfolio.total_value), 1.0)
