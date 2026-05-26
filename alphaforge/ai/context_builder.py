@@ -30,6 +30,7 @@ def build_trading_context(
     positions = []
     for p in portfolio.positions:
         price = p.market_price or p.avg_price or latest_prices.get(p.symbol, 0.0)
+        pnl_pct = round((price - p.avg_price) / p.avg_price * 100, 2) if p.avg_price > 0 else 0.0
         positions.append(
             {
                 "symbol": p.symbol,
@@ -38,6 +39,7 @@ def build_trading_context(
                 "market_price": p.market_price,
                 "market_value": round(p.quantity * price, 2),
                 "pnl": p.pnl,
+                "pnl_pct": pnl_pct,
                 "weight": p.weight,
             }
         )

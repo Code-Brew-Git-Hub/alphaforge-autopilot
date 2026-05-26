@@ -25,7 +25,9 @@ class RiskFirewall:
         if decision.action in {TradeAction.HOLD, TradeAction.REJECT}:
             return RiskReport(approved=False, risk_score=50, checks={"action": "NO_TRADE"}, reasons=[decision.reason or "No trade action"])
 
-        if stale_data and self.constitution.block_stale_data:
+        is_exit = decision.action in {TradeAction.SELL, TradeAction.REDUCE, TradeAction.CLOSE, TradeAction.TAKE_PROFIT}
+
+        if stale_data and self.constitution.block_stale_data and not is_exit:
             checks["stale_data"] = "FAIL"
             reasons.append("Рыночные данные устарели")
         else:
@@ -38,9 +40,13 @@ class RiskFirewall:
             checks["cash"] = "PASS"
 
         if daily_drawdown <= -self.constitution.max_daily_drawdown:
-            checks["daily_drawdown"] = "FAIL"
-            reasons.append("Дневная просадка превышает лимит")
-            risk_mode = RiskMode.LOCKDOWN
+            checks["daily_drawdown"] = "FAIL" if not is_exit else "PASS"
+            if not is_exit:
+                reasons.append("Дневная просадка превышает лимит")
+                risk_mode = RiskMode.LOCKDOWN
+            else:
+                reasons.append("Дневная просадка высокая: разрешён только выход из позиций")
+                risk_mode = RiskMode.DEFENSE
         elif daily_drawdown <= -self.constitution.max_daily_drawdown * 0.6:
             checks["daily_drawdown"] = "WARN"
             reasons.append("Дневная просадка близка к лимиту")
@@ -48,7 +54,7 @@ class RiskFirewall:
         else:
             checks["daily_drawdown"] = "PASS"
 
-        if opportunity is not None:
+        if opportunity is not None and not is_exit:
             checks["opportunity_blocked"] = "FAIL" if opportunity.blocked else "PASS"
             if opportunity.blocked:
                 reasons.append("Opportunity заблокирована upstream-фильтрами")
@@ -62,6 +68,8 @@ class RiskFirewall:
                 reasons.append("Низкая capital preservation score")
             else:
                 checks["capital_preservation"] = "PASS"
+        elif is_exit:
+            checks["opportunity"] = "SKIPPED_EXIT"
         else:
             checks["opportunity"] = "UNKNOWN"
 
@@ -80,7 +88,7 @@ class RiskFirewall:
         reasons.extend(what_if.reasons)
 
         hard_fail = any(value == "FAIL" for value in checks.values())
-        approved = not hard_fail and risk_mode != RiskMode.LOCKDOWN
+        approved = not hard_fail and (is_exit or risk_mode != RiskMode.LOCKDOWN)
         risk_score = 20.0
         risk_score += 25.0 if not what_if.approved else 0.0
         risk_score += 20.0 if checks.get("daily_drawdown") == "WARN" else 0.0

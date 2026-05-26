@@ -1,18 +1,40 @@
 from __future__ import annotations
 
-from alphaforge.core.schemas import Opportunity, PortfolioPlan, PortfolioState, RiskMode, TradeAction, TradeDecision
+from alphaforge.core.schemas import Opportunity, PortfolioPlan, PortfolioState, Position, RiskMode, TradeAction, TradeDecision
 from alphaforge.portfolio.allocator import AdaptiveCapitalAllocator
 from alphaforge.portfolio.heat_meter import PortfolioHeatMeter
 from alphaforge.portfolio.opportunity_rotation import OpportunityRotation
 from alphaforge.portfolio.rebalancer import RebalancingEngine
+from alphaforge.risk.profit_lock import ProfitLockEngine
+from alphaforge.risk.smart_exit import SmartExitEngine
 
 
 class PortfolioBrain:
-    def __init__(self, allocator: AdaptiveCapitalAllocator | None = None) -> None:
+    def __init__(
+        self,
+        allocator: AdaptiveCapitalAllocator | None = None,
+        *,
+        stop_loss_pct: float = -0.025,
+        take_profit_pct: float = 0.04,
+        take_profit_fraction: float = 0.35,
+    ) -> None:
         self.allocator = allocator or AdaptiveCapitalAllocator()
         self.heat_meter = PortfolioHeatMeter()
         self.rotation = OpportunityRotation()
         self.rebalancer = RebalancingEngine()
+        self.smart_exit = SmartExitEngine()
+        self.profit_lock = ProfitLockEngine()
+        self.stop_loss_pct = stop_loss_pct
+        self.take_profit_pct = take_profit_pct
+        self.take_profit_fraction = take_profit_fraction
+
+    @staticmethod
+    def _position_with_live_price(position: Position, latest_prices: dict[str, float]) -> Position:
+        market = float(latest_prices.get(position.symbol) or position.market_price or position.avg_price)
+        if market <= 0:
+            market = position.avg_price
+        pnl = round((market - position.avg_price) * position.quantity, 2) if position.avg_price > 0 else 0.0
+        return position.model_copy(update={"market_price": market, "pnl": pnl})
 
     def plan(
         self,
@@ -25,7 +47,23 @@ class PortfolioBrain:
     ) -> PortfolioPlan:
         heat = self.heat_meter.calculate(portfolio)
         active_mode = risk_mode or heat.mode
-        actions = self.rebalancer.suggest_reductions(portfolio, max_position_size=max_position_size)
+        actions: list = []
+        for position in portfolio.positions:
+            if position.quantity <= 0:
+                continue
+            live = self._position_with_live_price(position, latest_prices)
+            exit_action = self.smart_exit.evaluate(live, stop_loss_pct=self.stop_loss_pct)
+            if exit_action is not None:
+                actions.append(exit_action)
+                continue
+            profit_action = self.profit_lock.evaluate_position(
+                live,
+                take_partial_profit_pct=self.take_profit_pct,
+                sell_fraction=self.take_profit_fraction,
+            )
+            if profit_action is not None:
+                actions.append(profit_action)
+        actions.extend(self.rebalancer.suggest_reductions(portfolio, max_position_size=max_position_size))
         notes = self.rotation.rotation_notes(portfolio, opportunities)
         selected_symbol = None
         for opportunity in opportunities:

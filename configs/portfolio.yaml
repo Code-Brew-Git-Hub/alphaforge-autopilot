@@ -3,3 +3,9 @@ base_position_fraction: 0.10
 cash_buffer_fraction: 0.15
 max_positions: 8
 allow_fractional: false
+# Close full position when unrealized loss reaches this fraction (e.g. -0.025 = -2.5%).
+smart_exit_stop_loss_pct: -0.025
+# Partial sell when unrealized gain reaches this fraction (e.g. 0.04 = +4%).
+profit_lock_take_pct: 0.04
+# Share of position to sell on profit lock (0.35 = 35%).
+profit_lock_sell_fraction: 0.35

@@ -143,6 +143,18 @@ class TradeDecisionEngine:
             max_position_size=self.config.max_position_size,
             risk_mode=effective_risk,
         )
+        exit_decision, exit_risk = self._trade_from_plan_exits(
+            cycle_id=cycle_id,
+            portfolio=portfolio,
+            opportunities=opportunities,
+            latest_prices=latest_prices,
+            plan=plan,
+            daily_drawdown=daily_drawdown,
+            turnover_state=turnover_state,
+        )
+        if exit_decision is not None and exit_risk is not None:
+            return exit_decision, exit_risk, None
+
         buy_hint = self.portfolio_brain.to_trade_decision(plan, latest_prices)
         algorithm_hint = {
             "risk_mode": str(effective_risk),
@@ -237,7 +249,7 @@ class TradeDecisionEngine:
             None,
         )
 
-    def _decide_algorithmic(
+    def _trade_from_plan_exits(
         self,
         *,
         cycle_id: str,
@@ -245,13 +257,11 @@ class TradeDecisionEngine:
         opportunities: List[Opportunity],
         latest_prices: Dict[str, float],
         plan: Any,
-        effective_risk: RiskMode,
         daily_drawdown: float,
         turnover_state: TurnoverState,
-        as_of: datetime | None = None,
-    ) -> tuple[TradeDecision, RiskReport]:
+    ) -> tuple[TradeDecision | None, RiskReport | None]:
         for action in plan.actions:
-            if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE}:
+            if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE, TradeAction.TAKE_PROFIT}:
                 continue
             if action.quantity_delta >= 0:
                 continue
@@ -279,8 +289,35 @@ class TradeDecisionEngine:
                 daily_drawdown=daily_drawdown,
                 turnover_state=turnover_state,
             )
-            td.risk_report = risk
-            return td, risk
+            td = td.model_copy(update={"risk_report": risk})
+            if risk.approved:
+                return td, risk
+        return None, None
+
+    def _decide_algorithmic(
+        self,
+        *,
+        cycle_id: str,
+        portfolio: PortfolioState,
+        opportunities: List[Opportunity],
+        latest_prices: Dict[str, float],
+        plan: Any,
+        effective_risk: RiskMode,
+        daily_drawdown: float,
+        turnover_state: TurnoverState,
+        as_of: datetime | None = None,
+    ) -> tuple[TradeDecision, RiskReport]:
+        exit_decision, exit_risk = self._trade_from_plan_exits(
+            cycle_id=cycle_id,
+            portfolio=portfolio,
+            opportunities=opportunities,
+            latest_prices=latest_prices,
+            plan=plan,
+            daily_drawdown=daily_drawdown,
+            turnover_state=turnover_state,
+        )
+        if exit_decision is not None and exit_risk is not None:
+            return exit_decision, exit_risk
 
         buy_td = self.portfolio_brain.to_trade_decision(plan, latest_prices)
         session_closed, session_reason = self._session_blocks_new_entries(as_of)

@@ -156,6 +156,23 @@ class ArenaGoBroker(BrokerAdapter):
             raise BrokerError("Unexpected /api/trades payload: expected a list")
         return data
 
+    def _latest_trade_prices(self, trades: List[dict[str, Any]]) -> Dict[str, float]:
+        """Last trade price per symbol (portfolio-wide), for mark-to-market."""
+        latest: Dict[str, float] = {}
+        by_symbol: Dict[str, List[dict[str, Any]]] = {}
+        for row in trades:
+            sym = str(row.get("secid", "")).upper()
+            if sym:
+                by_symbol.setdefault(sym, []).append(row)
+        for sym, series in by_symbol.items():
+            if not series:
+                continue
+            last_row = max(series, key=self._parse_trade_dt)
+            price = float(last_row.get("price") or 0.0)
+            if price > 0:
+                latest[sym] = price
+        return latest
+
     @staticmethod
     def _parse_trade_dt(row: dict[str, Any]) -> datetime:
         d = str(row.get("tradedate", ""))
@@ -252,6 +269,8 @@ class ArenaGoBroker(BrokerAdapter):
     def get_portfolio(self) -> PortfolioState:
         cash = self._cash_for_bot()
         rows = self._fetch_positions_raw()
+        trades = self._fetch_trades_raw()
+        latest_prices = self._latest_trade_prices(trades)
         positions: List[Position] = []
         total_positions = 0.0
         for row in rows:
@@ -265,8 +284,11 @@ class ArenaGoBroker(BrokerAdapter):
             if qty == 0:
                 continue
             avg = float(row.get("average_price") or 0.0)
-            market = avg
+            market = float(latest_prices.get(symbol) or avg)
+            if market <= 0:
+                market = avg
             value = qty * market
+            pnl = round((market - avg) * qty, 2) if avg > 0 else 0.0
             total_positions += value
             positions.append(
                 Position(
@@ -274,7 +296,7 @@ class ArenaGoBroker(BrokerAdapter):
                     quantity=qty,
                     avg_price=avg,
                     market_price=market,
-                    pnl=0.0,
+                    pnl=pnl,
                     weight=0.0,
                 )
             )

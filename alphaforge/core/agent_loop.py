@@ -82,7 +82,12 @@ class AgentLoop:
         self.black_box = TradeBlackBox(storage)
         self.turnover_governor = TurnoverGovernor(target_rub=config.turnover_target_rub)
         self.turnover_state = self.turnover_governor.state
-        self.portfolio_brain = PortfolioBrain()
+        portfolio_cfg = (configs or {}).get("portfolio", {})
+        self.portfolio_brain = PortfolioBrain(
+            stop_loss_pct=float(portfolio_cfg.get("smart_exit_stop_loss_pct", -0.025)),
+            take_profit_pct=float(portfolio_cfg.get("profit_lock_take_pct", 0.04)),
+            take_profit_fraction=float(portfolio_cfg.get("profit_lock_sell_fraction", 0.35)),
+        )
         self.risk_constitution = RiskConstitution(
             max_position_size=config.max_position_size,
             max_total_exposure=config.max_total_exposure,
@@ -199,7 +204,12 @@ class AgentLoop:
             if risk_report.approved and trade_decision.symbol and trade_decision.quantity > 0:
                 if trade_decision.action in {TradeAction.BUY, TradeAction.ADD}:
                     side = OrderSide.BUY
-                elif trade_decision.action in {TradeAction.SELL, TradeAction.REDUCE, TradeAction.CLOSE}:
+                elif trade_decision.action in {
+                    TradeAction.SELL,
+                    TradeAction.REDUCE,
+                    TradeAction.CLOSE,
+                    TradeAction.TAKE_PROFIT,
+                }:
                     side = OrderSide.SELL
                 else:
                     side = None

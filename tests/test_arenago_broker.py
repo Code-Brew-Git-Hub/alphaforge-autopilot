@@ -96,3 +96,49 @@ def test_arenago_portfolio_and_market_data():
     pf = broker.get_portfolio()
     assert pf.cash == 1_000_000.0
     assert pf.positions and pf.positions[0].quantity == 1
+    assert pf.positions[0].pnl == 0.0
+
+
+def test_arenago_portfolio_marks_loss_from_latest_trade():
+    trades = [
+        {
+            "tradedate": "2026-05-18",
+            "tradetime": "10:00:00",
+            "direction": "B",
+            "secid": "SBER",
+            "quantity": 10,
+            "price": 250.0,
+            "bot": "AlphaForge",
+        },
+        {
+            "tradedate": "2026-05-18",
+            "tradetime": "11:00:00",
+            "direction": "S",
+            "secid": "SBER",
+            "quantity": 1,
+            "price": 240.0,
+            "bot": "Other",
+        },
+    ]
+    positions = [{"secid": "SBER", "position": 10, "average_price": 250.0, "bot": "AlphaForge"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/bots":
+            return httpx.Response(200, json=[{"name": "AlphaForge", "cash_balance": 100.0}])
+        if path.startswith("/api/positions/"):
+            return httpx.Response(200, json=positions)
+        if path.startswith("/api/trades/"):
+            return httpx.Response(200, json=trades)
+        return httpx.Response(404, json={"error": "unexpected"})
+
+    broker = ArenaGoBroker(
+        api_key="test-token",
+        bot="AlphaForge",
+        portfolio="AlphaForge",
+        instruments=[Instrument(symbol="SBER", name="Sber", sector="banks")],
+        http_transport=httpx.MockTransport(handler),
+    )
+    pf = broker.get_portfolio()
+    assert pf.positions[0].market_price == 240.0
+    assert pf.positions[0].pnl == -100.0

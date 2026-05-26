@@ -28,7 +28,10 @@ def trading_decision_prompt(context: dict) -> str:
         "- При risk_mode LOCKDOWN — только HOLD.\n"
         "- При NORMAL/OPPORTUNITY: если algorithm_recommendation.portfolio_brain_buy задан "
         "и тикер не blocked — предпочти BUY (quantity из подсказки или ~10% cash по цене).\n"
-        "- HOLD, если нет сигнала council BUY и нет незаблокированной opportunity с action_candidate BUY.\n\n"
+        "- HOLD, если нет сигнала council BUY и нет незаблокированной opportunity с action_candidate BUY.\n"
+        "- Если в portfolio.positions у бумаги pnl_pct < -2.5% (убыток от avg_price) — предпочти SELL/CLOSE "
+        "по этой позиции, особенно когда algorithm_recommendation.reduce_symbols её содержит.\n"
+        "- Если pnl_pct >= +4% — можно TAKE_PROFIT / REDUCE (частичная фиксация) для реализации прибыли и оборота.\n\n"
         "Формат ответа:\n"
         '{"action":"HOLD","symbol":null,"quantity":0,"reason":"...","confidence":0.5}\n\n'
         f"Контекст:\n{context}"
