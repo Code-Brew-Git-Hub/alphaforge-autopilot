@@ -8,6 +8,7 @@ from alphaforge.core.schemas import TurnoverState
 from alphaforge.memory.storage import Storage
 from alphaforge.ops.state_checkpoint import StateCheckpointWriter, TradingCoreCheckpoint, turnover_from_dict
 from alphaforge.portfolio.drawdown_tracker import DrawdownTracker
+from alphaforge.risk.trading_guards import TradingGuards
 
 if TYPE_CHECKING:
     from alphaforge.execution.engine import ExecutionEngine
@@ -55,6 +56,18 @@ class RecoveryManager:
             return default or WashTradeTracker()
         return WashTradeTracker.from_dict(ckpt.wash_trade_state)
 
+    def load_strategy_weights_from_checkpoint(self) -> dict[str, float]:
+        ckpt = self.writer.load()
+        if not ckpt or not ckpt.strategy_weights:
+            return {}
+        return {str(k): float(v) for k, v in ckpt.strategy_weights.items()}
+
+    def restore_trading_guards(self, guards: TradingGuards) -> None:
+        ckpt = self.writer.load()
+        if not ckpt or not ckpt.overtrading_times:
+            return
+        guards.restore_trade_times(list(ckpt.overtrading_times))
+
     def save(
         self,
         *,
@@ -64,6 +77,8 @@ class RecoveryManager:
         last_cycle_id: Optional[str] = None,
         drawdown: DrawdownTracker | None = None,
         wash_tracker: WashTradeTracker | None = None,
+        strategy_weights: dict[str, float] | None = None,
+        trading_guards: TradingGuards | None = None,
     ) -> None:
         ckpt = TradingCoreCheckpoint(
             cycle_index=cycle_index,
@@ -71,6 +86,8 @@ class RecoveryManager:
             turnover_state=turnover.model_dump(mode="json"),
             drawdown_state=drawdown.to_dict() if drawdown else None,
             wash_trade_state=wash_tracker.to_dict() if wash_tracker else None,
+            strategy_weights=strategy_weights,
+            overtrading_times=trading_guards.trade_times_snapshot() if trading_guards else None,
             consecutive_failures=engine.consecutive_failures if engine else 0,
             safe_mode_remaining_cycles=engine.safe_mode_remaining_cycles if engine else 0,
         )
