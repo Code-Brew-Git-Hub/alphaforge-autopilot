@@ -9,6 +9,7 @@ from alphaforge.ai.json_validator import JSONValidator, extract_json_text
 from alphaforge.ai.prompt_templates import trading_decision_prompt
 from alphaforge.ai.provider_router import LLMProviderRouter
 from alphaforge.core.schemas import (
+    Candle,
     CouncilDecision,
     LLMResult,
     Opportunity,
@@ -20,6 +21,7 @@ from alphaforge.core.schemas import (
     TurnoverState,
 )
 from alphaforge.execution.position_manager import PositionManager
+from alphaforge.market.market_price import conservative_market_price
 
 
 class LLMTradeProposal(StrictModel):
@@ -67,6 +69,7 @@ class LLMTradingAdvisor:
         algorithm_hint: dict[str, Any] | None = None,
         algopack_by_symbol: dict[str, dict[str, Any]] | None = None,
         max_position_size: float = 0.20,
+        candles_by_symbol: dict[str, list[Candle]] | None = None,
     ) -> tuple[TradeDecision | None, LLMResult]:
         context = build_trading_context(
             portfolio=portfolio,
@@ -107,6 +110,7 @@ class LLMTradingAdvisor:
             latest_prices,
             allowed_symbols,
             max_position_size=max_position_size,
+            candles_by_symbol=candles_by_symbol,
         )
         reason = f"[LLM conf={proposal.confidence:.2f}] {proposal.reason}"
         return decision.model_copy(update={"reason": reason}), llm_result
@@ -134,6 +138,7 @@ class LLMTradingAdvisor:
         allowed_symbols: list[str],
         *,
         max_position_size: float = 0.20,
+        candles_by_symbol: dict[str, list[Candle]] | None = None,
     ) -> TradeDecision:
         action = TradeAction(str(proposal.action))
         symbol = (proposal.symbol or "").strip().upper() or None
@@ -151,7 +156,9 @@ class LLMTradingAdvisor:
                 reason=f"LLM invalid symbol {symbol!r}",
             )
 
-        price = PositionManager.resolve_market_price(symbol, portfolio, latest_prices)
+        price = conservative_market_price(symbol, latest_prices, candles_by_symbol)
+        if price <= 0:
+            price = PositionManager.resolve_market_price(symbol, portfolio, latest_prices)
         if price <= 0:
             return TradeDecision(
                 cycle_id=cycle_id,

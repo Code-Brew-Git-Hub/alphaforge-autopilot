@@ -213,7 +213,7 @@ class ArenaGoBroker(BrokerAdapter):
                     latest[symbol] = last_price
                 rows_for_bars = series_sorted[-20:]
                 bar: List[Candle] = []
-                prev_close = float(rows_for_bars[0].get("price") or 0.0) or float(latest.get(symbol) or 100.0)
+                prev_close = float(rows_for_bars[0].get("price") or 0.0) or float(latest.get(symbol) or 0.0)
                 for idx, row in enumerate(rows_for_bars):
                     close = float(row.get("price") or 0.0)
                     if close <= 0:
@@ -236,28 +236,28 @@ class ArenaGoBroker(BrokerAdapter):
                     prev_close = close
                 candles[symbol] = bar
             else:
-                px = float(latest.get(symbol) or 100.0)
-                latest.setdefault(symbol, px)
-                flat: List[Candle] = []
-                for offset in range(20, 0, -1):
-                    close = max(0.01, px)
-                    open_ = close
-                    high = close * 1.001
-                    low = close * 0.999
-                    flat.append(
-                        Candle(
-                            symbol=symbol,
-                            timestamp=now - timedelta(minutes=offset),
-                            open=round(open_, 4),
-                            high=round(high, 4),
-                            low=round(low, 4),
-                            close=round(close, 4),
-                            volume=100_000.0,
+                px = float(latest.get(symbol) or 0.0)
+                if px > 0:
+                    latest.setdefault(symbol, px)
+                    flat: List[Candle] = []
+                    for offset in range(20, 0, -1):
+                        close = px
+                        flat.append(
+                            Candle(
+                                symbol=symbol,
+                                timestamp=now - timedelta(minutes=offset),
+                                open=round(close, 4),
+                                high=round(close * 1.001, 4),
+                                low=round(close * 0.999, 4),
+                                close=round(close, 4),
+                                volume=100_000.0,
+                            )
                         )
-                    )
-                candles[symbol] = flat
+                    candles[symbol] = flat
+                else:
+                    candles[symbol] = []
         for instrument in self.instruments:
-            latest.setdefault(instrument.symbol, 100.0)
+            latest.setdefault(instrument.symbol, 0.0)
         return MarketSnapshot(
             cycle_id=cycle_id,
             instruments=self.instruments,

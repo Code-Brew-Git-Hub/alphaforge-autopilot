@@ -32,5 +32,10 @@ python -m moex_market --data-source iss --universe SBER
 | `moex_market/algopack_client.py` | HTTP + Bearer, tradestats / obstats |
 | `moex_market/data_provider.py` | Фабрика `build_market_client()` |
 | `moex_market/moex_client.py` | ISS свечи и last (с опциональным Bearer) |
+| `alphaforge/market/external_candles.py` | Подмешивает ISS-свечи в `MarketSnapshot` агента (sandbox) |
+
+## Агент (`run_agent.py`)
+
+После `ArenaGoBroker.get_market_data()` вызывается `enrich_snapshot_with_iss_candles()`: для тикеров с &lt; 6 барами подтягивается до 60 дневных свечей ISS (`AlgopackClient.fetch_candles` → публичный ISS). `latest_prices` с ArenaGo сохраняются. Super Candles (tradestats/obstats) по-прежнему идут в LLM через `algopack_feed.py`.
 
 Официальная Python-библиотека `moexalgo` требует Python 3.12+; в Docker (3.11) используется тонкий httpx-клиент с теми же endpoint'ами.
