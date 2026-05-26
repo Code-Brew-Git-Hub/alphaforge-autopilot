@@ -69,6 +69,11 @@ class MarketAnalysisPipeline:
     def universe_symbols(self) -> list[str]:
         return sorted(self._scanner.allowed_symbols)
 
+    def apply_strategy_weights(self, weights: dict[str, float]) -> None:
+        for strategy in self._strategies:
+            if strategy.name in weights:
+                strategy.weight = float(weights[strategy.name])
+
     @staticmethod
     def _build_strategies(raw: Dict[str, Any]) -> list:
         defaults = {

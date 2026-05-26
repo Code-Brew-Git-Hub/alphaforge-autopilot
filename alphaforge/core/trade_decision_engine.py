@@ -6,11 +6,14 @@ from typing import Any, Dict, List, Optional
 
 from alphaforge.ai.trading_advisor import LLMTradingAdvisor
 from alphaforge.compliance.ai_audit_log import AIAuditLog
+from alphaforge.competition.scoring_tracker import ScoringTracker
 from alphaforge.competition.stage_manager import CompetitionStageManager
 from alphaforge.competition.turnover_governor import TurnoverGovernor
 from alphaforge.core.agent_config import AgentLoopConfig
 from alphaforge.core.schemas import (
+    Candle,
     CouncilDecision,
+    Instrument,
     LLMResult,
     Opportunity,
     PortfolioState,
@@ -26,6 +29,7 @@ from alphaforge.market.algopack_feed import fetch_algopack_for_symbols
 from alphaforge.market.session_state import TradingSessionStateMachine
 from alphaforge.portfolio.brain import PortfolioBrain
 from alphaforge.risk.firewall import RiskFirewall
+from alphaforge.risk.trading_guards import TradingGuards
 from alphaforge.ai.provider_router import LLMProviderRouter
 
 logger = logging.getLogger(__name__)
@@ -47,7 +51,10 @@ class TradeDecisionEngine:
         execution: ExecutionEngine,
         turnover_governor: TurnoverGovernor,
         stage_manager: CompetitionStageManager,
+        trading_guards: TradingGuards,
+        scoring_tracker: ScoringTracker,
         universe_symbols: list[str] | None = None,
+        instruments: list[Instrument] | None = None,
     ) -> None:
         self.portfolio_brain = portfolio_brain
         self.risk_firewall = risk_firewall
@@ -59,7 +66,10 @@ class TradeDecisionEngine:
         self.execution = execution
         self.turnover_governor = turnover_governor
         self.stage_manager = stage_manager
+        self.trading_guards = trading_guards
+        self.scoring_tracker = scoring_tracker
         self.universe_symbols = universe_symbols
+        self.instruments = instruments or []
         self._session_sm = TradingSessionStateMachine()
 
     def _session_blocks_new_entries(self, as_of: datetime | None) -> tuple[bool, str]:
@@ -95,6 +105,35 @@ class TradeDecisionEngine:
                 symbols.add(pos.symbol)
         return sorted(symbols)[:max_symbols]
 
+    def _merge_guard_veto(
+        self,
+        decision: TradeDecision,
+        risk: RiskReport,
+        guard: RiskReport,
+    ) -> tuple[TradeDecision, RiskReport]:
+        if guard.approved:
+            return decision, risk
+        merged_checks = {**risk.checks, **guard.checks}
+        merged_reasons = list(risk.reasons) + list(guard.reasons)
+        veto_risk = risk.model_copy(
+            update={
+                "approved": False,
+                "checks": merged_checks,
+                "reasons": merged_reasons,
+                "risk_mode": guard.risk_mode,
+            }
+        )
+        return (
+            TradeDecision(
+                cycle_id=decision.cycle_id,
+                action=TradeAction.HOLD,
+                symbol=decision.symbol,
+                reason=f"Trading guards: {'; '.join(guard.reasons)}",
+                risk_report=veto_risk,
+            ),
+            veto_risk,
+        )
+
     def decide(
         self,
         *,
@@ -104,8 +143,13 @@ class TradeDecisionEngine:
         council_decisions: List[CouncilDecision],
         latest_prices: Dict[str, float],
         daily_drawdown: float,
+        total_drawdown: float = 0.0,
         turnover_state: TurnoverState,
         as_of: datetime | None = None,
+        volatility_shock: bool = False,
+        data_fresh: bool = True,
+        broker_ok: bool = True,
+        candles_by_symbol: Dict[str, List[Candle]] | None = None,
     ) -> tuple[TradeDecision, RiskReport, Optional[LLMResult]]:
         if self.execution.safe_mode_remaining_cycles > 0:
             risk = RiskReport(
@@ -126,14 +170,21 @@ class TradeDecisionEngine:
             )
 
         heat = self.portfolio_brain.heat_meter.calculate(portfolio, daily_drawdown=daily_drawdown)
-        hint_mode, _ = self.turnover_governor.mode_hint(
+        scoring = self.scoring_tracker.estimate(portfolio)
+        effective_risk, risk_notes = self.trading_guards.resolve_risk_mode(
+            heat=heat,
+            daily_drawdown=daily_drawdown,
+            total_drawdown=total_drawdown,
+            turnover_state=turnover_state,
+            scoring=scoring,
+        )
+        hint_mode, hint_reason = self.turnover_governor.mode_hint(
             days_left=self.stage_manager.days_left(),
             portfolio_heat=heat.heat_score,
             daily_drawdown=daily_drawdown,
         )
-        effective_risk = heat.mode
-        if heat.mode not in {RiskMode.LOCKDOWN, RiskMode.DEFENSE} and hint_mode == RiskMode.OPPORTUNITY:
-            effective_risk = RiskMode.OPPORTUNITY
+        if effective_risk not in {RiskMode.LOCKDOWN, RiskMode.DEFENSE} and hint_mode == RiskMode.OPPORTUNITY:
+            effective_risk = hint_mode
 
         plan = self.portfolio_brain.plan(
             cycle_id=cycle_id,
@@ -142,7 +193,11 @@ class TradeDecisionEngine:
             latest_prices=latest_prices,
             max_position_size=self.config.max_position_size,
             risk_mode=effective_risk,
+            daily_drawdown=daily_drawdown,
+            instruments=self.instruments,
+            council_decisions=council_decisions,
         )
+        plan_notes = list(risk_notes) + plan.notes[:4]
         exit_decision, exit_risk = self._trade_from_plan_exits(
             cycle_id=cycle_id,
             portfolio=portfolio,
@@ -151,6 +206,9 @@ class TradeDecisionEngine:
             plan=plan,
             daily_drawdown=daily_drawdown,
             turnover_state=turnover_state,
+            volatility_shock=volatility_shock,
+            data_fresh=data_fresh,
+            broker_ok=broker_ok,
         )
         if exit_decision is not None and exit_risk is not None:
             return exit_decision, exit_risk, None
@@ -159,7 +217,7 @@ class TradeDecisionEngine:
         algorithm_hint = {
             "risk_mode": str(effective_risk),
             "selected_symbol": plan.selected_symbol,
-            "notes": plan.notes[:6],
+            "notes": plan_notes[:8],
             "portfolio_brain_buy": (
                 {
                     "symbol": buy_hint.symbol,
@@ -195,6 +253,7 @@ class TradeDecisionEngine:
                 algorithm_hint=algorithm_hint,
                 algopack_by_symbol=algopack_metrics,
                 max_position_size=self.config.max_position_size,
+                candles_by_symbol=candles_by_symbol,
             )
             self.ai_audit.record(llm_result, prompt_summary="trading_decision")
             if llm_decision is not None:
@@ -225,6 +284,14 @@ class TradeDecisionEngine:
                         risk_report=risk,
                     )
                     return veto, risk, llm_result
+                guard = self.trading_guards.check_decision(
+                    llm_decision,
+                    daily_drawdown=daily_drawdown,
+                    broker_ok=broker_ok,
+                    data_fresh=data_fresh,
+                    volatility_shock=volatility_shock,
+                )
+                llm_decision, risk = self._merge_guard_veto(llm_decision, risk, guard)
                 return llm_decision, risk, llm_result
             reason = llm_result.error or (llm_result.metadata or {}).get("reason") or "invalid or empty LLM response"
             logger.warning(
@@ -243,8 +310,12 @@ class TradeDecisionEngine:
                 plan=plan,
                 effective_risk=effective_risk,
                 daily_drawdown=daily_drawdown,
+                total_drawdown=total_drawdown,
                 turnover_state=turnover_state,
                 as_of=as_of,
+                volatility_shock=volatility_shock,
+                data_fresh=data_fresh,
+                broker_ok=broker_ok,
             ),
             None,
         )
@@ -259,6 +330,9 @@ class TradeDecisionEngine:
         plan: Any,
         daily_drawdown: float,
         turnover_state: TurnoverState,
+        volatility_shock: bool = False,
+        data_fresh: bool = True,
+        broker_ok: bool = True,
     ) -> tuple[TradeDecision | None, RiskReport | None]:
         for action in plan.actions:
             if action.action not in {TradeAction.REDUCE, TradeAction.SELL, TradeAction.CLOSE, TradeAction.TAKE_PROFIT}:
@@ -290,7 +364,16 @@ class TradeDecisionEngine:
                 turnover_state=turnover_state,
             )
             td = td.model_copy(update={"risk_report": risk})
-            if risk.approved:
+            if not risk.approved:
+                continue
+            guard = self.trading_guards.check_decision(
+                td,
+                daily_drawdown=daily_drawdown,
+                broker_ok=broker_ok,
+                data_fresh=data_fresh,
+                volatility_shock=volatility_shock,
+            )
+            if guard.approved:
                 return td, risk
         return None, None
 
@@ -304,8 +387,12 @@ class TradeDecisionEngine:
         plan: Any,
         effective_risk: RiskMode,
         daily_drawdown: float,
+        total_drawdown: float,
         turnover_state: TurnoverState,
         as_of: datetime | None = None,
+        volatility_shock: bool = False,
+        data_fresh: bool = True,
+        broker_ok: bool = True,
     ) -> tuple[TradeDecision, RiskReport]:
         exit_decision, exit_risk = self._trade_from_plan_exits(
             cycle_id=cycle_id,
@@ -315,6 +402,9 @@ class TradeDecisionEngine:
             plan=plan,
             daily_drawdown=daily_drawdown,
             turnover_state=turnover_state,
+            volatility_shock=volatility_shock,
+            data_fresh=data_fresh,
+            broker_ok=broker_ok,
         )
         if exit_decision is not None and exit_risk is not None:
             return exit_decision, exit_risk
@@ -336,6 +426,15 @@ class TradeDecisionEngine:
                 turnover_state=turnover_state,
             )
             buy_td.risk_report = risk
+            if risk.approved:
+                guard = self.trading_guards.check_decision(
+                    buy_td,
+                    daily_drawdown=daily_drawdown,
+                    broker_ok=broker_ok,
+                    data_fresh=data_fresh,
+                    volatility_shock=volatility_shock,
+                )
+                return self._merge_guard_veto(buy_td, risk, guard)
             return buy_td, risk
 
         if session_closed:

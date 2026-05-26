@@ -40,7 +40,6 @@ from alphaforge.competition.stage_manager import CompetitionStageManager
 from alphaforge.competition.turnover_governor import TurnoverGovernor
 from alphaforge.competition.wash_trade_tracker import WashTradeTracker
 from alphaforge.compliance.rule_compliance import RuleComplianceService
-from alphaforge.core.schemas import RiskConstitution
 from alphaforge.memory.decision_trace import DecisionTraceWriter
 from alphaforge.memory.storage import Storage
 from alphaforge.memory.trade_black_box import TradeBlackBox
@@ -49,9 +48,14 @@ from alphaforge.ai.provider_router import LLMProviderRouter
 from alphaforge.ai.settings import build_llm_router, resolve_ai_settings
 from alphaforge.ai.trading_advisor import LLMTradingAdvisor
 from alphaforge.compliance.ai_audit_log import AIAuditLog
+from alphaforge.memory.adaptive_memory import AdaptiveTradingMemory
 from alphaforge.portfolio.brain import PortfolioBrain
+from alphaforge.market.external_candles import enrich_snapshot_with_iss_candles
 from alphaforge.market_analysis_pipeline import MarketAnalysisPipeline
+from alphaforge.risk.constitution import RiskConstitutionLoader
 from alphaforge.risk.firewall import RiskFirewall
+from alphaforge.risk.trading_guards import TradingGuards
+from alphaforge.core.schemas import Instrument
 
 logger = logging.getLogger(__name__)
 
@@ -83,15 +87,24 @@ class AgentLoop:
         self.turnover_governor = TurnoverGovernor(target_rub=config.turnover_target_rub)
         self.turnover_state = self.turnover_governor.state
         portfolio_cfg = (configs or {}).get("portfolio", {})
+        risk_cfg = (configs or {}).get("risk_constitution", {})
+        self.risk_constitution = RiskConstitutionLoader.from_dict(
+            {
+                **risk_cfg,
+                "max_position_size": config.max_position_size,
+                "max_total_exposure": config.max_total_exposure,
+                "min_reward_risk": config.min_reward_risk,
+            }
+        )
+        self.trading_guards = TradingGuards(self.risk_constitution)
+        self.adaptive_memory = AdaptiveTradingMemory()
+        self._strategy_weights: dict[str, float] = {}
         self.portfolio_brain = PortfolioBrain(
             stop_loss_pct=float(portfolio_cfg.get("smart_exit_stop_loss_pct", -0.025)),
             take_profit_pct=float(portfolio_cfg.get("profit_lock_take_pct", 0.04)),
             take_profit_fraction=float(portfolio_cfg.get("profit_lock_sell_fraction", 0.35)),
-        )
-        self.risk_constitution = RiskConstitution(
-            max_position_size=config.max_position_size,
-            max_total_exposure=config.max_total_exposure,
-            min_reward_risk=config.min_reward_risk,
+            rotation_min_alpha=float(portfolio_cfg.get("rotation_min_alpha", 70.0)),
+            max_same_sector_positions=int(portfolio_cfg.get("max_same_sector_positions", 3)),
         )
         self.risk_firewall = RiskFirewall(self.risk_constitution)
         self.stage_manager = CompetitionStageManager(config.stage)
@@ -113,7 +126,20 @@ class AgentLoop:
         self.turnover_governor.state = self.turnover_state
         self.cycle_index = self.recovery.load_cycle_index()
         self.recovery.restore_engine(self.execution)
+        self._strategy_weights = self.recovery.load_strategy_weights_from_checkpoint()
+        self.recovery.restore_trading_guards(self.trading_guards)
         configs = configs or {}
+        self._instruments: list[Instrument] = []
+        universe_cfg = configs.get("universe", {})
+        if universe_cfg.get("assets"):
+            self._instruments = [
+                Instrument(
+                    symbol=str(item["symbol"]),
+                    name=str(item.get("name", item["symbol"])),
+                    sector=str(item.get("sector", "unknown")),
+                )
+                for item in universe_cfg["assets"]
+            ]
         ai_settings = resolve_ai_settings(configs)
         self.llm_controls_trading = ai_settings.controls_trading
         self.llm_router = llm_router or build_llm_router(settings=ai_settings, configs=configs)
@@ -134,7 +160,10 @@ class AgentLoop:
             execution=self.execution,
             turnover_governor=self.turnover_governor,
             stage_manager=self.stage_manager,
+            trading_guards=self.trading_guards,
+            scoring_tracker=self.scoring_tracker,
             universe_symbols=universe_symbols,
+            instruments=self._instruments,
         )
 
     def run_forever(self) -> None:
@@ -165,9 +194,12 @@ class AgentLoop:
         trade_decision = TradeDecision(cycle_id=cycle_id, action=TradeAction.HOLD, reason="init")
         order_result: Optional[OrderResult] = None
         trading_llm: Optional[LLMResult] = None
+        volatility_shock = False
+        analysis_data_fresh = True
 
         try:
             market_snapshot = self.broker.get_market_data(cycle_id)
+            market_snapshot = enrich_snapshot_with_iss_candles(market_snapshot)
             remote_portfolio = self.broker.get_portfolio()
             local_snapshot = self.storage.fetch_latest_payload("portfolio_snapshots")
             local_portfolio = None
@@ -186,7 +218,8 @@ class AgentLoop:
                 portfolio.total_value,
                 as_of=utc_now(),
             )
-            opportunities, council_decisions = self._run_market_analysis(
+            pre_trade_portfolio = portfolio
+            opportunities, council_decisions, volatility_shock, analysis_data_fresh = self._run_market_analysis(
                 market_snapshot,
                 portfolio,
                 cycle_id,
@@ -198,8 +231,13 @@ class AgentLoop:
                 council_decisions=council_decisions,
                 latest_prices=latest_prices,
                 daily_drawdown=self._daily_drawdown,
+                total_drawdown=self._total_drawdown,
                 turnover_state=self.turnover_state,
                 as_of=market_snapshot.timestamp,
+                volatility_shock=volatility_shock,
+                data_fresh=analysis_data_fresh,
+                broker_ok=True,
+                candles_by_symbol=market_snapshot.candles,
             )
             if risk_report.approved and trade_decision.symbol and trade_decision.quantity > 0:
                 if trade_decision.action in {TradeAction.BUY, TradeAction.ADD}:
@@ -222,6 +260,13 @@ class AgentLoop:
                     )
                     order_result = self.execution.submit(order, cycle_id)
                     self._apply_fill_to_turnover(order_result)
+                    self._after_order(
+                        pre_trade_portfolio,
+                        council_decisions,
+                        trade_decision,
+                        order_result,
+                        cycle_id,
+                    )
         except Exception as exc:
             logger.exception("Agent cycle failed: %s", exc)
             status = touch_heartbeat(status, error=str(exc))
@@ -258,6 +303,7 @@ class AgentLoop:
             uses_remote_portfolio_control=False,
         )
         rule_check = self._merge_rule_check(rule_check)
+        self.trading_guards.set_rule_violations(len(rule_check.violations))
         trace = DecisionTrace(
             cycle_id=cycle_id,
             market_snapshot=market_snapshot,
@@ -283,6 +329,8 @@ class AgentLoop:
             last_cycle_id=cycle_id,
             drawdown=self.drawdown_tracker,
             wash_tracker=self.wash_tracker,
+            strategy_weights=self._strategy_weights,
+            trading_guards=self.trading_guards,
         )
         if order_result is not None:
             logger.info(
@@ -318,12 +366,62 @@ class AgentLoop:
 
     def _apply_fill_to_turnover(self, order_result: OrderResult) -> None:
         if order_result.status not in {OrderStatus.FILLED, OrderStatus.PARTIALLY_FILLED}:
+            if order_result.status in {OrderStatus.FAILED, OrderStatus.REJECTED}:
+                self.trading_guards.record_failed_order()
             return
         if not order_result.avg_fill_price or not order_result.filled_quantity:
             return
         self.turnover_governor.state = self.turnover_state
         self.turnover_state = self.turnover_governor.update_from_order(order_result)
         self.wash_tracker.record(order_result)
+        self.trading_guards.record_trade()
+
+    def _apply_strategy_weights(self) -> None:
+        if self.market_analysis_pipeline is not None and self._strategy_weights:
+            self.market_analysis_pipeline.apply_strategy_weights(self._strategy_weights)
+
+    def _update_strategy_memory(
+        self,
+        pre_portfolio: PortfolioState,
+        council_decisions: List[CouncilDecision],
+        decision: TradeDecision,
+        order_result: OrderResult,
+        cycle_id: str,
+    ) -> None:
+        if order_result.status not in {OrderStatus.FILLED, OrderStatus.PARTIALLY_FILLED}:
+            return
+        if not decision.symbol:
+            return
+        if decision.action in {TradeAction.BUY, TradeAction.ADD}:
+            return
+        position = next((p for p in pre_portfolio.positions if p.symbol == decision.symbol), None)
+        if not position or position.avg_price <= 0 or not order_result.avg_fill_price:
+            return
+        pnl_pct = (float(order_result.avg_fill_price) - position.avg_price) / position.avg_price
+        council = next((c for c in council_decisions if c.symbol == decision.symbol), None)
+        signals = council.signals if council else []
+        if not signals:
+            return
+        for signal in signals:
+            old = self._strategy_weights.get(signal.strategy_name, 1.0)
+            update = self.adaptive_memory.update_strategy_weight(
+                cycle_id,
+                signal.strategy_name,
+                old,
+                pnl_pct,
+            )
+            self._strategy_weights[signal.strategy_name] = float(update.new_value)
+
+    def _after_order(
+        self,
+        pre_portfolio: PortfolioState,
+        council_decisions: List[CouncilDecision],
+        decision: TradeDecision,
+        order_result: OrderResult,
+        cycle_id: str,
+    ) -> None:
+        self._update_strategy_memory(pre_portfolio, council_decisions, decision, order_result, cycle_id)
+        self._apply_strategy_weights()
 
     def _merge_rule_check(self, base: RuleCheckResult) -> RuleCheckResult:
         storage_ok = self.storage.root.is_dir() and self.storage.checkpoints_dir.is_dir()
@@ -345,7 +443,8 @@ class AgentLoop:
         market_snapshot: MarketSnapshot,
         portfolio: PortfolioState,
         cycle_id: str,
-    ) -> tuple[List[Opportunity], List[CouncilDecision]]:
+    ) -> tuple[List[Opportunity], List[CouncilDecision], bool, bool]:
+        self._apply_strategy_weights()
         if self.market_analysis_pipeline is not None:
             try:
                 result = self.market_analysis_pipeline.process(
@@ -354,7 +453,14 @@ class AgentLoop:
                     cycle_id=cycle_id,
                     export_bus=True,
                 )
-                return result.opportunities, result.council_decisions
+                data_fresh = "NO_DATA" not in ",".join(result.rejections)
+                return (
+                    result.opportunities,
+                    result.council_decisions,
+                    bool(result.volatility_shocks),
+                    data_fresh,
+                )
             except Exception as exc:
                 logger.warning("Market analysis pipeline failed, using legacy scoring: %s", exc)
-        return run_legacy_analysis(market_snapshot)
+        opps, council = run_legacy_analysis(market_snapshot)
+        return opps, council, False, True
