@@ -65,3 +65,40 @@ def test_session_state_after_hours_blocks_entries():
     session = sm.evaluate(closed)
     assert session.phase == SessionPhase.AFTER_HOURS
     assert session.allow_new_entries is False
+
+
+def test_session_state_weekday_main_and_evening_sessions_allow_entries():
+    sm = TradingSessionStateMachine()
+    weekday_main = datetime(2026, 5, 25, 4, 0, tzinfo=timezone.utc)  # 07:00 MSK, Monday
+    weekday_evening = datetime(2026, 5, 25, 16, 0, tzinfo=timezone.utc)  # 19:00 MSK, Monday
+
+    main_session = sm.evaluate(weekday_main)
+    evening_session = sm.evaluate(weekday_evening)
+
+    assert main_session.phase == SessionPhase.MAIN
+    assert main_session.allow_new_entries is True
+    assert evening_session.phase == SessionPhase.MAIN
+    assert evening_session.allow_new_entries is True
+
+
+def test_session_state_weekday_break_blocks_entries():
+    sm = TradingSessionStateMachine()
+    weekday_break = datetime(2026, 5, 25, 15, 57, tzinfo=timezone.utc)  # 18:57 MSK, Monday
+    session = sm.evaluate(weekday_break)
+
+    assert session.phase == SessionPhase.CLOSING
+    assert session.allow_new_entries is False
+
+
+def test_session_state_weekend_open_and_close_boundaries():
+    sm = TradingSessionStateMachine()
+    weekend_open = datetime(2026, 5, 24, 7, 0, tzinfo=timezone.utc)  # 10:00 MSK, Saturday
+    weekend_close = datetime(2026, 5, 24, 16, 1, tzinfo=timezone.utc)  # 19:01 MSK, Saturday
+
+    open_session = sm.evaluate(weekend_open)
+    close_session = sm.evaluate(weekend_close)
+
+    assert open_session.phase == SessionPhase.MAIN
+    assert open_session.allow_new_entries is True
+    assert close_session.phase == SessionPhase.AFTER_HOURS
+    assert close_session.allow_new_entries is False
