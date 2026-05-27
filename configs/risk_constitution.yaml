@@ -1,12 +1,12 @@
 profile: Hackathon Balanced-Alpha
-max_position_size: 0.20
-max_total_exposure: 0.85
-max_daily_drawdown: 0.03
+max_position_size: 0.12
+max_total_exposure: 0.60
+max_daily_drawdown: 0.02
 max_total_drawdown: 0.10
-min_reward_risk: 1.25
+min_reward_risk: 1.60
 require_stop_loss: true
 max_orders_per_cycle: 3
-max_trades_per_day: 1000
+max_trades_per_day: 24
 block_stale_data: true
 block_low_liquidity: true
-block_large_spread_bps: 80
+block_large_spread_bps: 40

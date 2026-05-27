@@ -2,7 +2,7 @@
 # z-ai/glm-4.7-flash — reasoning-модель; polza_client отключает reasoning для trading_decision.
 # Если fallback продолжается, задайте POLZA_MODEL=openai/gpt-4o-mini (или другую non-reasoning модель).
 enabled: true
-controls_trading: true
+controls_trading: false
 provider: polza
 base_url: https://polza.ai/api/v1
 model: z-ai/glm-4.7
