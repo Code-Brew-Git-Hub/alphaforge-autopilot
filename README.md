@@ -1,186 +1,52 @@
 # AlphaForge Autopilot
 
-**AlphaForge Autopilot** — базовый каркас автономного торгового агента для MOEX AI Hackathon / ArenaGo.
+**English** · [Русский](README.ru.md) · [Code&Brew](https://github.com/Code-Brew-Git-Hub) · [Architecture](docs/ARCHITECTURE.md) · [Demo guide](docs/DEMO_SCRIPT.md)
 
-Это не финальный продукт и не набор заглушек “для красоты”. Это общий рабочий фундамент, от которого команда расходится по ролям и дальше дописывает свои зоны.
+A Python prototype of an autonomous trading agent built for the **MOEX AI Hackathon** on ArenaGo. The agent reads market data, compares instruments, checks portfolio constraints and passes decisions to a broker adapter.
 
-## Что уже есть в базе
+Each cycle produces a `DecisionTrace` record that documents how the agent reached its decision. An algorithmic fallback can keep the agent running when the language model is unavailable.
 
-- единая структура проекта;
-- `core/schemas.py` как общий контракт между модулями;
-- конфиги в `configs/`;
-- готовность к хранению состояния в `/data`;
-- `BrokerAdapter`;
-- рабочий `MockBroker`;
-- базовый `PaperBroker`;
-- рабочий `ArenaGoBroker` (`--mode sandbox`, см. `docs/API-Methods.md`);
-- минимальный автономный `AgentLoop`;
-- Decision Trace и Trade Black Box;
-- SQLite + JSONL storage;
-- FastAPI read API;
-- Streamlit dashboard;
-- Dockerfile и `entrypoint.sh`;
-- smoke test.
+## Run one test cycle
 
-## Главная логика проекта
+From the repository root, run these commands in PowerShell with Python 3.10 or later. This check does not require an ArenaGo key.
 
-Агент должен работать как автономный portfolio manager:
-
-```text
-Market data
-→ Opportunities
-→ Strategy decision
-→ Portfolio / Risk check
-→ Execution
-→ Decision Trace
-→ Dashboard / Reports
-```
-
-На этапе разработки сначала используем `mock` и `paper` режимы. Боевой режим для хакатона — `sandbox` через ArenaGo.
-
-## Важные правила хакатона
-
-1. Агент должен торговать автономно.
-2. На автономном этапе нельзя удалённо управлять портфелем.
-3. Все постоянные данные в бою должны храниться в `/data`.
-4. ArenaGo API ключ берём из переменной `SANDBOX_API_KEY`.
-5. LLM не должна быть в критическом торговом пути.
-6. Каждое решение должно быть воспроизводимо через Decision Trace.
-7. Детали API брокера должны быть только внутри broker adapter.
-8. Не используем модели/технологии с неподходящей лицензией.
-
-## Основные режимы запуска
-
-```bash
-python run_agent.py --mode mock
-python run_agent.py --mode paper
-python run_agent.py --mode sandbox   # нужен SANDBOX_API_KEY
-# Режим без --mode: app.yaml mode → mock (Docker/CLI: sandbox)
-python run_paper.py
-python -m moex_market --universe SBER GAZP --print
-python scripts/smoke_test.py
-```
-
-## MOEX ALGOPACK (рыночные данные)
-
-Для MOEX market data можно подключить [ALGOPACK](https://moexalgo.github.io/) (Super Candles): ключ в `configs/market_data.yaml` → `algopack_api_key` (или в `.env` как `ALGOPACK_API_KEY`), затем `python -m moex_market --universe SBER GAZP`. Подробнее: [docs/ALGOPACK.md](docs/ALGOPACK.md).
-
-## Быстрый старт локально
-
-### Windows Git Bash / Linux / macOS
-
-```bash
+```powershell
 python -m venv .venv
-source .venv/Scripts/activate  # Windows Git Bash
-# source .venv/bin/activate    # Linux/macOS
-pip install -r requirements.txt
-python scripts/smoke_test.py
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+& $py scripts/smoke_test.py
+& $py -m pytest -q tests
+```
+
+The [smoke test](scripts/smoke_test.py) runs MockBroker with temporary storage. It checks the cycle ID, saved agent status and decision log. Look for `SMOKE TEST PASSED`. Without `POLZA_API_KEY`, the agent may log fallback warnings.
+
+## Broker modes
+
+| Mode | Purpose |
+| --- | --- |
+| [mock](alphaforge/brokers/mock.py) | Local checks with a simulated broker |
+| [paper](alphaforge/brokers/paper.py) | Simulated execution without sending orders to ArenaGo |
+| [sandbox](alphaforge/brokers/arenago.py) | ArenaGo competition environment. Requires `SANDBOX_API_KEY`. |
+
+Select `mock` explicitly for three local cycles. Run the FastAPI service and Streamlit dashboard in separate terminals using the same environment.
+
+```sh
 python run_agent.py --mode mock --cycles 3 --interval 0
+python -m uvicorn alphaforge.api.main:app --host 127.0.0.1 --port 8000
+python run_dashboard.py
 ```
 
-### API
+API health check · [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
-В отдельном терминале:
+## Code and documentation
 
-```bash
-uvicorn alphaforge.api.main:app --reload --host 0.0.0.0 --port 8000
-```
+- [Agent loop](alphaforge/core/agent_loop.py) · [Decision engine](alphaforge/core/trade_decision_engine.py) · [Execution](alphaforge/execution/engine.py)
+- [Pydantic schemas](alphaforge/core/schemas.py) · [Modules](docs/MODULES.md) · [Reproducibility](docs/REPRODUCIBILITY.md)
+- [MOEX ALGOPACK](docs/ALGOPACK.md) · [ArenaGo API](docs/API-Methods.md) · [Deployment](docs/DEPLOYMENT.md)
+- [Hackathon rules](docs/RULE_COMPLIANCE.md) · [Implementation status](docs/IMPLEMENTATION_STATUS.md) · [Environment template](.env.example)
 
-Проверка:
+Keep keys in a local `.env` file or environment variables. Do not commit credentials.
 
-```text
-http://localhost:8000/health
-```
+## Git contributors
 
-### Dashboard
-
-В отдельном терминале:
-
-```bash
-streamlit run alphaforge/dashboard/app.py
-```
-
-Это наш web trading terminal. Он должен быть read-only: смотреть можно, вручную торговать через него нельзя.
-
-## Секреты и конфиги
-
-Скопируйте `.env.example` → `.env` — только API-ключи:
-
-```text
-SANDBOX_API_KEY    # ArenaGo sandbox (обязателен для --mode sandbox)
-POLZA_API_KEY      # LLM polza.ai (если configs/ai.yaml enabled: true)
-POLZA_MODEL        # модель polza (пусто = model из configs/ai.yaml)
-ALGOPACK_API_KEY   # MOEX Super Candles (опционально; иначе configs/market_data.yaml → algopack_api_key)
-```
-
-Остальное — в **`configs/*.yaml`**: режим (`app.yaml`), этап (`competition.yaml`), ArenaGo (`arenago.yaml`), LLM (`ai.yaml`), MOEX market data (`market_data.yaml`), API (`api.yaml`).
-
-В GitLab организаторы пробрасывают **`SANDBOX_API_KEY`**. Чек-лист деплоя: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-## ArenaGo (sandbox)
-
-1. Имена **bot** / **portfolio** в `configs/arenago.yaml` совпадают с ArenaGo.  
-2. Запуск: `python run_agent.py --mode sandbox` или Docker `entrypoint.sh agent` (по умолчанию `sandbox`).  
-3. Данные: **`/data`** (volume); ключ — только `SANDBOX_API_KEY` в `.env` / GitLab.
-
-Подробнее: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-## Как команде работать дальше
-
-Сначала все проверяют, что база запускается:
-
-```bash
-python scripts/smoke_test.py
-python run_agent.py --mode mock --cycles 1 --interval 0
-```
-
-Потом каждый работает в своей ветке:
-
-- роль 1: `feature/core-execution`;
-- роль 2: `feature/market-strategies`;
-- роль 3: `feature/risk-competition-memory`;
-- роль 4: `feature/api-dashboard-reports`.
-
-## Роли команды
-
-### Роль 1 — Trading Core / ArenaGo / Execution / Ops
-
-Отвечает за то, чтобы агент реально запускался, торговал через ArenaGo, обрабатывал ошибки API, сопровождал позиции и восстанавливался после рестарта.
-
-### Роль 2 — Market / Opportunities / Strategies
-
-Отвечает за то, чтобы агент находил хорошие сделки среди 20 бумаг ArenaGo: признаки, режим рынка, opportunity ranking, alpha score, стратегии и strategy council.
-
-### Роль 3 — Portfolio / Risk / Competition / Memory / AI
-
-Отвечает за то, чтобы агент не нарушал правила, не сливал портфель, контролировал оборот, логировал решения и адаптировался после результатов.
-
-### Роль 4 — API / Dashboard / Reports / Docs / Demo
-
-Отвечает за API, dashboard, отчёты, документацию и демонстрацию, чтобы эксперты быстро поняли, как работает агент.
-
-## Правило разработки
-
-Фича считается готовой только если:
-
-1. использует схемы из `core/schemas.py`;
-2. встроена в общий pipeline;
-3. имеет обработку ошибок;
-4. пишет важные данные в Decision Trace / logs;
-5. не ломает `mock` режим;
-6. видна через API, dashboard или отчёт.
-
-Не делаем 100 несвязанных фич. Сначала рабочий автономный контур, потом усиление по ролям.
-
-## Документация
-
-| Документ | Содержание |
-|----------|------------|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, границы модулей, `/data` |
-| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Аудит vs общий промпт, backlog |
-| [docs/MODULES.md](docs/MODULES.md) | Справочник файлов по пакетам |
-| [docs/API-Methods.md](docs/API-Methods.md) | ArenaGo REST API |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, sandbox, переменные |
-| [docs/RULE_COMPLIANCE.md](docs/RULE_COMPLIANCE.md) | Правила хакатона |
-| [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | Воспроизводимость решений |
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Сценарий демо для экспертов |
+[Dmitry Maksim](https://github.com/trydov1k) · [Dmitry Aksenov](https://github.com/MATFIX-coder) · [Alexander Zolotukhin](https://github.com/Alexandr2807)
